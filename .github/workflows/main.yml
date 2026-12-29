@@ -98,7 +98,6 @@ jobs:
           patch_fragmentzip_c "$TARGET_C"
 
           ./autogen.sh
-          # 关键：显式指定 --prefix=/ucrt64 以确保生成并安装 libfragmentzip.pc
           ./configure --prefix=/ucrt64
           make -j$(nproc)
           make install
@@ -153,10 +152,30 @@ jobs:
       - name: Prepre buildroot
         run: mkdir -p "$BUILDROOT"
 
+      # 新增步骤：编译安装 libimg4tool，解决 libimg4tool >= 162 找不到的问题
+      - name: Build and install libimg4tool
+        run: |
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+
+          # 完整克隆（版本号依赖提交计数，不可浅克隆）
+          git clone https://github.com/tihmstar/img4tool.git
+          cd img4tool
+          # 子模块初始化（img4tool 包含子模块）
+          git submodule init
+          git submodule update --recursive
+
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
+          # UCRT64 下部分依赖需要显式链接 lzfse 及指定库搜索路径
+          make -j$(nproc) LDFLAGS="-L/ucrt64/lib -llzfse" || make LDFLAGS="-L/ucrt64/lib -llzfse"
+          make install
+          cd ..
+
+          # 确认 pc 文件已生成并可见
+          pkg-config --exists libimg4tool && pkg-config --modversion libimg4tool || true
+
       - name: Autogen
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          # 绕过 pkg-config 查找，显式指定 libfragmentzip 的头文件和库路径
           export libfragmentzip_CFLAGS="-I/ucrt64/include"
           export libfragmentzip_LIBS="-L/ucrt64/lib -lfragmentzip"
           ./autogen.sh --enable-static --disable-shared
