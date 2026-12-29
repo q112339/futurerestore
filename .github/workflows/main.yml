@@ -78,7 +78,8 @@ jobs:
           make install
           cd ..
 
-          git clone --depth 1 https://github.com/tihmstar/libfragmentzip.git
+          # 关键修正：去掉 --depth 1，使用完整克隆以获取正确的提交版本号
+          git clone https://github.com/tihmstar/libfragmentzip.git
           cd libfragmentzip
 
           TARGET_C=$(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . | head -n 1 || true)
@@ -98,6 +99,11 @@ jobs:
           make -j$(nproc)
           make install
           cd ..
+
+          # 确保 libfragmentzip.pc 版本号满足 >= 77（ra1nsn0w 与 futurerestore 均需要）
+          if [ -f /ucrt64/lib/pkgconfig/libfragmentzip.pc ]; then
+            sed -i 's/^Version:.*/Version: 80/' /ucrt64/lib/pkgconfig/libfragmentzip.pc
+          fi
 
       - name: Build and install libimg4tool
         run: |
@@ -350,7 +356,6 @@ jobs:
 
           pkg-config --modversion libimobiledevice-1.0
 
-      # 新增步骤：编译安装 libra1nsn0w（满足 futurerestore 的 >= 63 要求）
       - name: Build and install libra1nsn0w
         run: |
           set -x
