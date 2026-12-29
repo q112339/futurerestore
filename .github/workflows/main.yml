@@ -101,7 +101,9 @@ jobs:
       - name: Build and install libimg4tool
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
           export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -llzfse -lws2_32"
 
           mkdir -p /home/runneradmin
           touch /home/runneradmin/.gitconfig
@@ -136,12 +138,10 @@ jobs:
           fi
           echo "Final commit count: $(git rev-list --count HEAD)"
 
-          # 子模块拉取：失败时继续，并打印明确提示
           if ! git submodule update --init --recursive; then
             echo "Warning: submodule update returned non-zero, continuing..."
           fi
 
-          # 头文件兼容处理
           if [ -d "include" ]; then
             cp -r include/* . 2>/dev/null || true
           fi
@@ -149,21 +149,14 @@ jobs:
             sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
 
-          # 配置与编译：把 -llzfse 直接写进 LDFLAGS，并保留错误输出
           ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "autogen.sh failed"
+            echo "autogen.sh failed, exit code: $?"
             exit 1
           }
 
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "configure failed, last 80 lines of config.log:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          make -j$(nproc) LDFLAGS="-L/ucrt64/lib -llzfse -lws2_32" || {
-            echo "make failed, rerunning single-threaded for clearer error..."
-            make LDFLAGS="-L/ucrt64/lib -llzfse -lws2_32" || exit 1
+          make -j$(nproc) LDFLAGS="$LDFLAGS" || {
+            echo "make failed, rerunning single-threaded..."
+            make LDFLAGS="$LDFLAGS" || exit 1
           }
 
           make install
