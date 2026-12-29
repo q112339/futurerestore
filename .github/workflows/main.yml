@@ -158,6 +158,7 @@ jobs:
       - name: Autogen
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          pkg-config --list-all | grep -i fragmentzip || true
           ./autogen.sh --enable-static --disable-shared
 
       - name: Make
