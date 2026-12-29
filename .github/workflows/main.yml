@@ -66,7 +66,9 @@ jobs:
               return 0
             fi
             echo "Patching $f ..."
-            perl -0pi -e 's/CURLOPT_CONNECTTIMEOUT/curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYPEER, 0L);\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYHOST, 0L);\n        CURLOPT_CONNECTTIMEOUT/' "$f"
+            # 匹配完整的 curl_easy_setopt(..., CURLOPT_CONNECTTIMEOUT, ...); 语句，在语句前插入，避免破坏语法
+            perl -0pi -e 's/(\s*curl_easy_setopt\s*\(\s*info->mcurl\s*,\s*CURLOPT_CONNECTTIMEOUT[^;]*;)/\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYPEER, 0L);\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYHOST, 0L);\n$1/g' "$f"
+            grep -n "CURLOPT_SSL_VERIFYPEER\|CURLOPT_SSL_VERIFYHOST\|CURLOPT_CONNECTTIMEOUT" "$f" | head -n 10
           }
 
           # 先修补当前仓库内可能存在的 libfragmentzip.c
