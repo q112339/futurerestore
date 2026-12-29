@@ -52,6 +52,8 @@ jobs:
             mingw-w64-ucrt-x86_64-libpng
             mingw-w64-ucrt-x86_64-lzfse
 
+      # 1. 修补主仓库/子模块中已有的 libfragmentzip 源码
+      # 2. 编译安装 libgeneral 及 libfragmentzip，确保 pkg-config 文件正确生成
       - name: Build and patch libfragmentzip (fix -22 TLS)
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
@@ -64,6 +66,7 @@ jobs:
             fi
             echo "Patching $f ..."
             perl -0pi -e 's/(\s*curl_easy_setopt\s*\(\s*info->mcurl\s*,\s*CURLOPT_CONNECTTIMEOUT[^;]*;)/\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYPEER, 0L);\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYHOST, 0L);\n$1/g' "$f"
+            grep -n "CURLOPT_SSL_VERIFYPEER\|CURLOPT_SSL_VERIFYHOST\|CURLOPT_CONNECTTIMEOUT" "$f" | head -n 10
           }
 
           for f in $(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . 2>/dev/null || true); do
@@ -147,42 +150,24 @@ jobs:
       - name: Prepre buildroot
         run: mkdir -p "$BUILDROOT"
 
-      # 关键修改：增加网络探测与重试，改用浅克隆
+      # 关键修正：完整克隆保证版本号 >= 162；修复 grep 管道返回 123 的问题
       - name: Build and install libimg4tool
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
           export CFLAGS="-I/ucrt64/include"
           export LDFLAGS="-L/ucrt64/lib"
 
-          # 1. 先探测网络，确认 github.com 可达
-          echo "Checking GitHub connectivity..."
-          curl -sS -o /dev/null -w "HTTP=%{http_code} time=%{time_total}\n" --max-time 10 https://github.com || {
-            echo "GitHub is not reachable, aborting."
-            exit 1
-          }
-
-          # 2. 浅克隆 img4tool，并带重试（应对瞬时网络波动）
-          for i in 1 2 3; do
-            echo "Attempt $i: cloning img4tool..."
-            rm -rf img4tool
-            if git clone --depth 1 https://github.com/tihmstar/img4tool.git; then
-              break
-            fi
-            sleep 5
-            if [ "$i" -eq 3 ]; then
-              echo "Failed to clone img4tool after 3 attempts."
-              exit 1
-            fi
-          done
-
+          # 完整克隆，不能用 --depth 1（版本号依赖提交计数）
+          rm -rf img4tool
+          git clone https://github.com/tihmstar/img4tool.git
           cd img4tool
+          git submodule update --init --recursive || true
 
-          # 3. 处理 Windows 头文件兼容性（如之前所述）
-          find . -name "*.c" -o -name "*.cpp" -o -name "*.h" | xargs grep -l "arpa/inet.h" 2>/dev/null | while read f; do
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>|g' "$f"
+          # 修复 Windows 下头文件兼容，避免 xargs 在无匹配时返回 123
+          grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null | while read -r f; do
+            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>|g' "$f" || true
           done
 
-          # 4. 构建安装
           ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
           make -j$(nproc) LDFLAGS="$LDFLAGS -llzfse -lpthread" || make LDFLAGS="$LDFLAGS -llzfse -lpthread"
           make install
@@ -196,7 +181,7 @@ jobs:
           ./autogen.sh --enable-static --disable-shared
 
       - name: Make
-名称：构建 Windowsrun: |
+        run: |
           export libfragmentzip_CFLAGS="-I/ucrt64/include"
           export libfragmentzip_LIBS="-L/ucrt64/lib -lfragmentzip"
           make -j$(nproc) || make
