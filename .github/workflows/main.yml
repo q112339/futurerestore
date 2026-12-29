@@ -146,17 +146,24 @@ jobs:
             exit 1
           }
 
-          # 头文件兼容处理
           if [ -d "include" ]; then
             cp -r include/* . 2>/dev/null || true
           fi
 
-          # 关键修复：grep 无匹配时返回 1，在 pipefail 下会导致步骤退出，这里用子 shell + || true 兜底
           (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
             [ -n "$f" ] || continue
             sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
 
+          # 关键修复：强制重新生成配置脚本并补齐 automake 缺失的辅助文件
+          echo "Regenerating configure and Makefile.in..."
+          autoreconf -fi || {
+            echo "autoreconf failed"
+            exit 1
+          }
+          automake --add-missing --copy 2>/dev/null || true
+
+          # 现在 autogen.sh 应该能找到 Makefile.in 了
           ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
             echo "autogen.sh failed"
             exit 1
