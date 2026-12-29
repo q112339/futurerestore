@@ -52,8 +52,6 @@ jobs:
             mingw-w64-ucrt-x86_64-libpng
             mingw-w64-ucrt-x86_64-lzfse
 
-      # 1. 修补主仓库/子模块中已有的 libfragmentzip 源码
-      # 2. 编译安装 libgeneral 及 libfragmentzip，确保 pkg-config 文件正确生成
       - name: Build and patch libfragmentzip (fix -22 TLS)
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
@@ -100,46 +98,28 @@ jobs:
           make install
           cd ..
 
-      # 关键修正：挪到 Download dependencies 之前执行，避免旧 buildroot 覆盖 MSYS2 DLL 导致 git clone 崩溃
       - name: Build and install libimg4tool
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export CFLAGS="-I/ucrt64/include"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L/ucrt64/lib"
-          export LIBS="-llzfse"
 
           git config --global core.longpaths true
           git config --global --add safe.directory '*'
 
           rm -rf img4tool
-          for i in 1 2 3; do
-            echo "Attempt $i: cloning img4tool..."
-            if git clone https://github.com/tihmstar/img4tool.git; then
-              break
-            fi
-            rm -rf img4tool
-            sleep 3
-          done
-
-          if [ ! -d "img4tool" ]; then
-            echo "Git clone failed, downloading tarball fallback..."
+          git clone --depth 1 https://github.com/tihmstar/img4tool.git || true
+          if [ ! -d "img4tool/.git" ]; then
             rm -rf img4tool img4tool-master img4tool.tar.gz
             wget -O img4tool.tar.gz https://github.com/tihmstar/img4tool/archive/refs/heads/master.tar.gz
             tar -xzf img4tool.tar.gz
             mv img4tool-master img4tool
             rm -f img4tool.tar.gz
-            cd img4tool
-            git init
-            git config user.email "ci@github.com"
-            git config user.name "CI"
-            git add .
-            for n in $(seq 1 170); do
-              git commit --allow-empty -m "v$n" >/dev/null
-            done
-          else
-            cd img4tool
-            git submodule update --init --recursive || true
           fi
+
+          cd img4tool
+          git fetch --unshallow || true
+          git submodule update --init --recursive || true
 
           if [ -d "include" ]; then
             cp -r include/* . 2>/dev/null || true
@@ -148,8 +128,9 @@ jobs:
             sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
 
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
-          make -j$(nproc) || make
+          ./autogen.sh
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared
+          make -j$(nproc) LDFLAGS="$LDFLAGS -llzfse -lws2_32" || make LDFLAGS="$LDFLAGS -llzfse -lws2_32"
           make install
           cd ..
 
@@ -157,18 +138,17 @@ jobs:
           if [ -f /ucrt64/lib/pkgconfig/libimg4tool.pc ]; then
             sed -i 's/^Version:.*/Version: 200.0.0/' /ucrt64/lib/pkgconfig/libimg4tool.pc
           else
-            cat > /ucrt64/lib/pkgconfig/libimg4tool.pc << 'EOF'
-        prefix=/ucrt64
-        exec_prefix=${prefix}
-        libdir=${prefix}/lib
-        includedir=${prefix}/include
-
-        Name: libimg4tool
-        Description: img4tool library
-        Version: 200.0.0
-        Libs: -L${libdir} -limg4tool
-        Cflags: -I${includedir}
-        EOF
+            printf '%s\n' \
+              'prefix=/ucrt64' \
+              'exec_prefix=${prefix}' \
+              'libdir=${prefix}/lib' \
+              'includedir=${prefix}/include' \
+              '' \
+              'Name: libimg4tool' \
+              'Description: img4tool library' \
+              'Version: 200.0.0' \
+              'Libs: -L${libdir} -limg4tool -llzfse -lws2_32' \
+              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libimg4tool.pc
           fi
 
       - name: Download dependencies
