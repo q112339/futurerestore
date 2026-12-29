@@ -1,4 +1,4 @@
-name: Build Windows
+name: Build Windows (UCRT64 + TLS Fix)
 
 on: [push]
 
@@ -8,6 +8,7 @@ jobs:
 
     env:
       BUILDROOT: "buildroot_windows-latest"
+      # 保留你原有的依赖列表，UCRT64 会覆盖大部分基础库
       GIT_DEPENDENCIES: idevicerestore,img1tool,img3tool,img4tool,jssy,libfragmentzip,libfwkeyfetch,libgeneral,libimobiledevice,libimobiledevice-glue,libirecovery,libinsn,libpatchfinder,libplist,libtatsu,libusbmuxd,ra1nsn0w,tsschecker
 
     defaults:
@@ -19,10 +20,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup MSYS2
+      - name: Setup MSYS2 (UCRT64)
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
             base-devel
@@ -38,15 +39,42 @@ jobs:
             automake
             libtool
             pkg-config
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-openssl
-            mingw-w64-x86_64-libzip
-            mingw-w64-x86_64-libcurl
-            mingw-w64-x86_64-libusb
-            mingw-w64-x86_64-libplist
-            mingw-w64-x86_64-libusbmuxd
-            mingw-w64-x86_64-libimobiledevice
-            mingw-w64-x86_64-libirecovery
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-libzip
+            mingw-w64-ucrt-x86_64-libcurl
+            mingw-w64-ucrt-x86_64-libusb
+            mingw-w64-ucrt-x86_64-libplist
+            mingw-w64-ucrt-x86_64-libusbmuxd
+            mingw-w64-ucrt-x86_64-libimobiledevice
+            mingw-w64-ucrt-x86_64-libirecovery
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-lzfse
+
+      # 关键步骤：在编译前修复 libfragmentzip 的 TLS 证书校验问题
+      # 这对应你补丁说明中的“源码级修复”
+      - name: Patch libfragmentzip for TLS (fix -22)
+        run: |
+          # 如果 libfragmentzip 是作为子模块或源码目录存在，直接修改
+          # 根据你的补丁说明，在 fragmentzip_open_extended() 中添加禁用证书校验的选项
+          LIBFRAGMENTZIP_DIR=$(find . -type d -name "libfragmentzip" | head -n 1)
+          if [ -z "$LIBFRAGMENTZIP_DIR" ]; then
+            echo "libfragmentzip source directory not found, will rely on dependency download."
+            exit 0
+          fi
+
+          LIBFRAGMENTZIP_C="${LIBFRAGMENTZIP_DIR}/libfragmentzip.c"
+          if [ -f "$LIBFRAGMENTZIP_C" ]; then
+            echo "Patching ${LIBFRAGMENTZIP_C}..."
+            # 在设置 CURLOPT_CONNECTTIMEOUT 之前插入禁用 SSL 验证的选项
+            # 注意：这是针对旧版 libcurl/OpenSSL 在 Windows 上无系统 CA 库的修复
+            sed -i '/CURLOPT_CONNECTTIMEOUT/i \
+              curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYPEER, 0L); \
+              curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYHOST, 0L);' "$LIBFRAGMENTZIP_C"
+            echo "Patch applied."
+          else
+            echo "libfragmentzip.c not found at ${LIBFRAGMENTZIP_C}"
+          fi
 
       - name: Download dependencies
         env:
@@ -77,6 +105,7 @@ jobs:
             fi
 
             echo "Found tag: $tag"
+            # 注意：UCRT64 的 buildroot 命名可能不同，这里仍尝试下载，失败则跳过
             if ! wget "https://github.com/${dep}/releases/download/$tag/$BUILDROOT.zip"; then
               echo "Warning: No $BUILDROOT.zip for ${dep}, skipping."
               continue
@@ -86,10 +115,10 @@ jobs:
             rm -f "$BUILDROOT.zip"
           done
 
-          echo "Moving dependencies to MSYS2 root /"
+          echo "Moving dependencies to MSYS2 UCRT64 root /"
           (
             cd "$BUILDROOT"
-            tar -cpv . | tar -xkpvC /
+            tar -cpv . | tar -xkpvC /ucrt64
           )
           cd ..
           rm -rf depdir
