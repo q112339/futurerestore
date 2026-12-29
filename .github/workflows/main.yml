@@ -155,7 +155,13 @@ jobs:
             sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
 
-          # 关键修复：强制重新生成配置脚本并补齐 automake 缺失的辅助文件
+          # 关键修复：创建 automake 要求的缺失文件（空文件即可），再执行 autoreconf
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+
           echo "Regenerating configure and Makefile.in..."
           autoreconf -fi || {
             echo "autoreconf failed"
@@ -163,7 +169,6 @@ jobs:
           }
           automake --add-missing --copy 2>/dev/null || true
 
-          # 现在 autogen.sh 应该能找到 Makefile.in 了
           ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
             echo "autogen.sh failed"
             exit 1
