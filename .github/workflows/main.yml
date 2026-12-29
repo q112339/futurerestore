@@ -218,6 +218,81 @@ jobs:
               'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libimg4tool.pc
           fi
 
+      # 新增步骤：从源码编译 libplist, libusbmuxd, libimobiledevice，以满足版本 >= 1.4.0 的要求
+      - name: Build and install libplist, libusbmuxd, libimobiledevice
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+
+          mkdir -p /home/runneradmin
+          touch /home/runneradmin/.gitconfig
+          git config --global core.longpaths true
+          git config --global --add safe.directory '*'
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+          # 1. 编译安装 libplist
+          echo "=== Building libplist ==="
+          rm -rf libplist
+          git clone --depth 1 https://github.com/libimobiledevice/libplist.git
+          cd libplist
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+          autoreconf -fi || exit 1
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
+          make install
+          cd ..
+
+          # 2. 编译安装 libusbmuxd
+          echo "=== Building libusbmuxd ==="
+          rm -rf libusbmuxd
+          git clone --depth 1 https://github.com/libimobiledevice/libusbmuxd.git
+          cd libusbmuxd
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+          autoreconf -fi || exit 1
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
+          make install
+          cd ..
+
+          # 3. 编译安装 libimobiledevice（目标版本 1.4.0）
+          echo "=== Building libimobiledevice ==="
+          rm -rf libimobiledevice
+          git clone --depth 1 https://github.com/libimobiledevice/libimobiledevice.git
+          cd libimobiledevice
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+          # Windows 头文件兼容
+          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] || continue
+            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          done
+          autoreconf -fi || exit 1
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
+          make install
+          cd ..
+
+          # 确认 pkg-config 能找到新版本的 libimobiledevice
+          pkg-config --modversion libimobiledevice-1.0
+
       - name: Build and install libidevicerestore
         run: |
           set -x
@@ -245,20 +320,17 @@ jobs:
 
           cd idevicerestore
 
-          # 补全 automake 要求的文件
           mkdir -p m4
           [ -f AUTHORS ] || touch AUTHORS
           [ -f ChangeLog ] || touch ChangeLog
           [ -f NEWS ] || touch NEWS
           [ -f README ] || touch README
 
-          # Windows 头文件兼容
           (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
             [ -n "$f" ] || continue
             sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
 
-          # 重新生成配置脚本
           autoreconf -fi || {
             echo "idevicerestore autoreconf failed"
             exit 1
@@ -288,7 +360,6 @@ jobs:
           make install
           cd ..
 
-          # 确保 libidevicerestore.pc 存在且版本满足 >= 1.0.0
           mkdir -p /ucrt64/lib/pkgconfig
           if [ -f /ucrt64/lib/pkgconfig/libidevicerestore.pc ]; then
             echo "libidevicerestore.pc already generated"
@@ -353,7 +424,7 @@ jobs:
           cd ..
           rm -rf depdir
 
-      - name: Prepre buildroot
+名称：构建 Windowsname: Prepre buildroot
         run: mkdir -p "$BUILDROOT"
 
       - name: Autogen
