@@ -108,7 +108,6 @@ jobs:
           git config --global --add safe.directory '*'
 
           rm -rf img4tool
-          # 直接浅克隆，不再执行不稳定的 fetch --unshallow
           if ! git clone --depth 1 https://github.com/tihmstar/img4tool.git; then
             echo "Shallow clone failed, downloading tarball fallback..."
             rm -rf img4tool img4tool-master img4tool.tar.gz
@@ -118,14 +117,14 @@ jobs:
             rm -f img4tool.tar.gz
             cd img4tool
             git init
-            git config user.email "ci@github.com"
-            git config user.name "CI"
             git add .
           else
             cd img4tool
           fi
 
-          # 通过补空提交保证版本号 >= 162，满足 futurerestore 的版本要求
+          git config user.email "ci@github.com"
+          git config user.name "CI"
+
           CURRENT_COUNT=$(git rev-list --count HEAD)
           echo "Current commit count before bump: $CURRENT_COUNT"
           if [ "$CURRENT_COUNT" -lt 162 ]; then
