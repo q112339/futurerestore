@@ -53,8 +53,7 @@ jobs:
             mingw-w64-ucrt-x86_64-lzfse
 
       # 1. 修补主仓库/子模块中已有的 libfragmentzip 源码
-      # 2. 编译安装 libgeneral
-      # 3. 克隆并编译打过 TLS 补丁的 libfragmentzip 安装到 /ucrt64
+      # 2. 编译安装 libgeneral 及 libfragmentzip，确保 pkg-config 文件正确生成
       - name: Build and patch libfragmentzip (fix -22 TLS)
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
@@ -66,12 +65,10 @@ jobs:
               return 0
             fi
             echo "Patching $f ..."
-            # 匹配完整的 curl_easy_setopt(..., CURLOPT_CONNECTTIMEOUT, ...); 语句，在语句前插入，避免破坏语法
             perl -0pi -e 's/(\s*curl_easy_setopt\s*\(\s*info->mcurl\s*,\s*CURLOPT_CONNECTTIMEOUT[^;]*;)/\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYPEER, 0L);\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYHOST, 0L);\n$1/g' "$f"
             grep -n "CURLOPT_SSL_VERIFYPEER\|CURLOPT_SSL_VERIFYHOST\|CURLOPT_CONNECTTIMEOUT" "$f" | head -n 10
           }
 
-          # 先修补当前仓库内可能存在的 libfragmentzip.c
           for f in $(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . 2>/dev/null || true); do
             patch_fragmentzip_c "$f"
           done
@@ -101,6 +98,7 @@ jobs:
           patch_fragmentzip_c "$TARGET_C"
 
           ./autogen.sh
+          # 关键：显式指定 --prefix=/ucrt64 以确保生成并安装 libfragmentzip.pc
           ./configure --prefix=/ucrt64
           make -j$(nproc)
           make install
@@ -158,7 +156,8 @@ jobs:
       - name: Autogen
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          pkg-config --list-all | grep -i fragmentzip || true
+          # 确认 libfragmentzip.pc 已被 pkg-config 识别
+          pkg-config --exists libfragmentzip && pkg-config --modversion libfragmentzip || true
           ./autogen.sh --enable-static --disable-shared
 
       - name: Make
