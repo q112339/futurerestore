@@ -203,7 +203,6 @@ jobs:
 
           mkdir -p /ucrt64/lib/pkgconfig
           if [ -f /ucrt64/lib/pkgconfig/libimg4tool.pc ]; then
-            # 关键修正：将版本号强制设为 223，以满足 futurerestore 的 >= 223 要求
             sed -i 's/^Version:.*/Version: 223/' /ucrt64/lib/pkgconfig/libimg4tool.pc
           else
             printf '%s\n' \
@@ -217,6 +216,95 @@ jobs:
               'Version: 223' \
               'Libs: -L${libdir} -limg4tool -llzfse -lws2_32 -lwsock32' \
               'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libimg4tool.pc
+          fi
+
+      - name: Build and install libidevicerestore
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+
+          mkdir -p /home/runneradmin
+          touch /home/runneradmin/.gitconfig
+          git config --global core.longpaths true
+          git config --global --add safe.directory '*'
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+          rm -rf idevicerestore
+          if ! git clone https://github.com/tihmstar/idevicerestore.git; then
+            echo "Clone failed, downloading tarball fallback..."
+            rm -rf idevicerestore idevicerestore-master idevicerestore.tar.gz
+            wget -O idevicerestore.tar.gz https://github.com/tihmstar/idevicerestore/archive/refs/heads/master.tar.gz
+            tar -xzf idevicerestore.tar.gz
+            mv idevicerestore-master idevicerestore
+            rm -f idevicerestore.tar.gz
+          fi
+
+          cd idevicerestore
+
+          # 补全 automake 要求的文件
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+
+          # Windows 头文件兼容
+          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] || continue
+            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          done
+
+          # 重新生成配置脚本
+          autoreconf -fi || {
+            echo "idevicerestore autoreconf failed"
+            exit 1
+          }
+          automake --add-missing --copy 2>/dev/null || true
+
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
+            echo "idevicerestore autogen.sh failed"
+            exit 1
+          }
+
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
+            echo "idevicerestore configure failed, config.log tail:"
+            tail -n 80 config.log || true
+            exit 1
+          }
+
+          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
+            echo "parallel make failed, retrying single-threaded..."
+            make V=1 LDFLAGS="$LDFLAGS" || {
+              echo "idevicerestore make failed, config.log tail:"
+              tail -n 80 config.log || true
+              exit 1
+            }
+          }
+
+          make install
+          cd ..
+
+          # 确保 libidevicerestore.pc 存在且版本满足 >= 1.0.0
+          mkdir -p /ucrt64/lib/pkgconfig
+          if [ -f /ucrt64/lib/pkgconfig/libidevicerestore.pc ]; then
+            echo "libidevicerestore.pc already generated"
+          else
+            echo "Generating libidevicerestore.pc manually..."
+            printf '%s\n' \
+              'prefix=/ucrt64' \
+              'exec_prefix=${prefix}' \
+              'libdir=${prefix}/lib' \
+              'includedir=${prefix}/include' \
+              '' \
+              'Name: libidevicerestore' \
+              'Description: idevicerestore library' \
+              'Version: 1.0.0' \
+              'Libs: -L${libdir} -lidevicerestore' \
+              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libidevicerestore.pc
           fi
 
       - name: Download dependencies
