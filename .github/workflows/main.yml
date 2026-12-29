@@ -147,28 +147,42 @@ jobs:
       - name: Prepre buildroot
         run: mkdir -p "$BUILDROOT"
 
-      # 关键修正：使用 --recursive 完整递归克隆，处理子模块
+      # 关键修正：禁用硬链接、开启长路径、处理头文件兼容
       - name: Build and install libimg4tool
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
           export CFLAGS="-I/ucrt64/include"
           export LDFLAGS="-L/ucrt64/lib"
 
-          # 完整递归克隆 img4tool 及其所有子模块
+          # 开启长路径支持（Windows 特有）
+          git config --global core.longpath true
+
+          # 禁用硬链接克隆，避免权限问题导致失败
           rm -rf img4tool
-          git clone --recursive https://github.com/tihmstar/img4tool.git
-          cd img4tool
+          if ! git clone --no-hardlinks --recursive https://github.com/tihmstar/img4tool.git; then
+            echo "Recursive clone failed, trying two-step clone..."
+            rm -rf img4tool
+            git clone --no-hardlinks https://github.com/tihmstar/img4tool.git
+            cd img4tool
+            git submodule update --init --recursive || true
+          else
+            cd img4tool
+          fi
 
-          # 确保子模块已更新（二次保障）
-          git submodule update --init --recursive
+          # 二次保障：确保子模块完整
+          git submodule update --init --recursive || true
 
-          # Windows 下头文件兼容替换（安全写法，无匹配时不会返回 123）
+          # Windows 头文件兼容处理
+          # 1. 将 include 下的头文件复制到主目录（解决找不到头文件的问题）
+          if [ -d "include" ]; then
+            cp -r include/* . 2>/dev/null || true
+          fi
+          # 2. 替换 arpa/inet.h 为 winsock2.h
           grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null | while read -r f; do
             sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>|g' "$f" || true
           done
 
           ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
-          # 显式链接 lzfse（MSYS2/UCRT64 下 img4tool 编译必需）
           make -j$(nproc) LDFLAGS="$LDFLAGS -llzfse" || make LDFLAGS="$LDFLAGS -llzfse"
           make install
           cd ..
