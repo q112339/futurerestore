@@ -141,7 +141,6 @@ jobs:
           fi
           echo "Final commit count: $(git rev-list --count HEAD)"
 
-          # 关键：强制子模块走 HTTPS，并显式失败以便暴露日志
           git submodule update --init --recursive || {
             echo "submodule update failed, exit code: $?"
             exit 1
@@ -151,11 +150,13 @@ jobs:
           if [ -d "include" ]; then
             cp -r include/* . 2>/dev/null || true
           fi
-          grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null | while read -r f; do
+
+          # 关键修复：grep 无匹配时返回 1，在 pipefail 下会导致步骤退出，这里用子 shell + || true 兜底
+          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] || continue
             sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
 
-          # 分开执行并打印详细错误
           ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
             echo "autogen.sh failed"
             exit 1
