@@ -53,7 +53,8 @@ jobs:
             mingw-w64-ucrt-x86_64-lzfse
 
       # 1. 修补主仓库/子模块中已有的 libfragmentzip 源码
-      # 2. 克隆并编译打过 TLS 补丁的 libfragmentzip 安装到 /ucrt64
+      # 2. 编译安装 libgeneral
+      # 3. 克隆并编译打过 TLS 补丁的 libfragmentzip 安装到 /ucrt64
       - name: Build and patch libfragmentzip (fix -22 TLS)
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
@@ -66,13 +67,20 @@ jobs:
             fi
             echo "Patching $f ..."
             perl -0pi -e 's/CURLOPT_CONNECTTIMEOUT/curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYPEER, 0L);\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYHOST, 0L);\n        CURLOPT_CONNECTTIMEOUT/' "$f"
-            grep -n "CURLOPT_SSL_VERIFYPEER\|CURLOPT_SSL_VERIFYHOST\|CURLOPT_CONNECTTIMEOUT" "$f" | head -n 10
           }
 
           # 先修补当前仓库内可能存在的 libfragmentzip.c
           for f in $(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . 2>/dev/null || true); do
             patch_fragmentzip_c "$f"
           done
+
+          # 编译安装 libgeneral（不能浅克隆，版本号依赖提交计数）
+          git clone https://github.com/tihmstar/libgeneral.git
+          cd libgeneral
+          ./autogen.sh --prefix=/ucrt64
+          make -j$(nproc)
+          make install
+          cd ..
 
           # 克隆并编译外部 libfragmentzip
           git clone --depth 1 https://github.com/tihmstar/libfragmentzip.git
