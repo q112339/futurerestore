@@ -156,12 +156,16 @@ jobs:
       - name: Autogen
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          # 确认 libfragmentzip.pc 已被 pkg-config 识别
-          pkg-config --exists libfragmentzip && pkg-config --modversion libfragmentzip || true
+          # 绕过 pkg-config 查找，显式指定 libfragmentzip 的头文件和库路径
+          export libfragmentzip_CFLAGS="-I/ucrt64/include"
+          export libfragmentzip_LIBS="-L/ucrt64/lib -lfragmentzip"
           ./autogen.sh --enable-static --disable-shared
 
       - name: Make
-        run: make -j$(nproc) || make
+        run: |
+          export libfragmentzip_CFLAGS="-I/ucrt64/include"
+          export libfragmentzip_LIBS="-L/ucrt64/lib -lfragmentzip"
+          make -j$(nproc) || make
 
       - name: Make install
         run: make DESTDIR="$(pwd)/$BUILDROOT" install
