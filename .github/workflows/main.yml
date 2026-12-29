@@ -104,6 +104,8 @@ jobs:
           export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L/ucrt64/lib"
 
+          mkdir -p /home/runneradmin
+          touch /home/runneradmin/.gitconfig
           git config --global core.longpaths true
           git config --global --add safe.directory '*'
 
@@ -144,9 +146,8 @@ jobs:
             sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
 
-          ./autogen.sh
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared
-          make -j$(nproc) LDFLAGS="$LDFLAGS -llzfse -lws2_32" || make LDFLAGS="$LDFLAGS -llzfse -lws2_32"
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
+          LDFLAGS="$LDFLAGS -llzfse -lws2_32" make -j$(nproc) || LDFLAGS="$LDFLAGS -llzfse -lws2_32" make
           make install
           cd ..
 
