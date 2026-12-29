@@ -155,7 +155,6 @@ jobs:
             sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
 
-          # 关键修复：创建 automake 要求的缺失文件（空文件即可），再执行 autoreconf
           mkdir -p m4
           [ -f AUTHORS ] || touch AUTHORS
           [ -f ChangeLog ] || touch ChangeLog
@@ -179,6 +178,17 @@ jobs:
             tail -n 80 config.log || true
             exit 1
           }
+
+          # 关键修复：将生成的头文件复制到 img4tool/ 子目录，满足 Makefile 的路径期望
+          echo "Copying generated header into img4tool/ subdirectory..."
+          mkdir -p img4tool
+          if [ -f "include/img4tool/img4tool.hpp" ]; then
+            cp "include/img4tool/img4tool.hpp" "img4tool/img4tool.hpp"
+            echo "Copied include/img4tool/img4tool.hpp -> img4tool/img4tool.hpp"
+          else
+            echo "Warning: include/img4tool/img4tool.hpp not found"
+            find . -name "img4tool.hpp"
+          fi
 
           make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
             echo "parallel make failed, retrying single-threaded with V=1..."
