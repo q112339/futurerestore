@@ -218,7 +218,6 @@ jobs:
               'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libimg4tool.pc
           fi
 
-      # 新增步骤：从源码编译 libplist, libusbmuxd, libimobiledevice，以满足版本 >= 1.4.0 的要求
       - name: Build and install libplist, libusbmuxd, libimobiledevice
         run: |
           set -x
@@ -234,7 +233,6 @@ jobs:
           git config --global url."https://github.com/".insteadOf "git@github.com:"
           git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
 
-          # 1. 编译安装 libplist
           echo "=== Building libplist ==="
           rm -rf libplist
           git clone --depth 1 https://github.com/libimobiledevice/libplist.git
@@ -251,7 +249,6 @@ jobs:
           make install
           cd ..
 
-          # 2. 编译安装 libusbmuxd
           echo "=== Building libusbmuxd ==="
           rm -rf libusbmuxd
           git clone --depth 1 https://github.com/libimobiledevice/libusbmuxd.git
@@ -268,7 +265,6 @@ jobs:
           make install
           cd ..
 
-          # 3. 编译安装 libimobiledevice（目标版本 1.4.0）
           echo "=== Building libimobiledevice ==="
           rm -rf libimobiledevice
           git clone --depth 1 https://github.com/libimobiledevice/libimobiledevice.git
@@ -278,7 +274,6 @@ jobs:
           [ -f ChangeLog ] || touch ChangeLog
           [ -f NEWS ] || touch NEWS
           [ -f README ] || touch README
-          # Windows 头文件兼容
           (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
             [ -n "$f" ] || continue
             sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
@@ -290,7 +285,6 @@ jobs:
           make install
           cd ..
 
-          # 确认 pkg-config 能找到新版本的 libimobiledevice
           pkg-config --modversion libimobiledevice-1.0
 
       - name: Build and install libidevicerestore
@@ -424,7 +418,7 @@ jobs:
           cd ..
           rm -rf depdir
 
-名称：构建 Windowsname: Prepre buildroot
+      - name: Prepre buildroot
         run: mkdir -p "$BUILDROOT"
 
       - name: Autogen
