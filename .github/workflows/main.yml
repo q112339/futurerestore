@@ -52,8 +52,6 @@ jobs:
             mingw-w64-ucrt-x86_64-libpng
             mingw-w64-ucrt-x86_64-lzfse
 
-      # 1. 修补主仓库/子模块中已有的 libfragmentzip 源码
-      # 2. 编译安装 libgeneral 及 libfragmentzip，确保 pkg-config 文件正确生成
       - name: Build and patch libfragmentzip (fix -22 TLS)
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
@@ -73,7 +71,6 @@ jobs:
             patch_fragmentzip_c "$f"
           done
 
-          # 编译安装 libgeneral（不能浅克隆，版本号依赖提交计数）
           git clone https://github.com/tihmstar/libgeneral.git
           cd libgeneral
           ./autogen.sh --prefix=/ucrt64
@@ -81,7 +78,6 @@ jobs:
           make install
           cd ..
 
-          # 克隆并编译外部 libfragmentzip
           git clone --depth 1 https://github.com/tihmstar/libfragmentzip.git
           cd libfragmentzip
 
@@ -152,26 +148,28 @@ jobs:
       - name: Prepre buildroot
         run: mkdir -p "$BUILDROOT"
 
-      # 新增步骤：编译安装 libimg4tool，解决 libimg4tool >= 162 找不到的问题
+      # 关键修正：完善 libimg4tool 的 Windows 构建环境
       - name: Build and install libimg4tool
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export CFLAGS="-I/ucrt64/include"
+          export LDFLAGS="-L/ucrt64/lib"
 
-          # 完整克隆（版本号依赖提交计数，不可浅克隆）
           git clone https://github.com/tihmstar/img4tool.git
           cd img4tool
-          # 子模块初始化（img4tool 包含子模块）
           git submodule init
           git submodule update --recursive
 
+          # 针对 Windows 平台，替换不兼容的头文件
+          find . -name "*.c" -o -name "*.cpp" -o -name "*.h" | xargs grep -l "arpa/inet.h" 2>/dev/null | while read f; do
+            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>|g' "$f"
+          done
+
           ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
-          # UCRT64 下部分依赖需要显式链接 lzfse 及指定库搜索路径
-          make -j$(nproc) LDFLAGS="-L/ucrt64/lib -llzfse" || make LDFLAGS="-L/ucrt64/lib -llzfse"
+          # 关键：显式链接 lzfse 和 pthread，解决链接错误
+          make -j$(nproc) LDFLAGS="$LDFLAGS -llzfse -lpthread" || make LDFLAGS="$LDFLAGS -llzfse -lpthread"
           make install
           cd ..
-
-          # 确认 pc 文件已生成并可见
-          pkg-config --exists libimg4tool && pkg-config --modversion libimg4tool || true
 
       - name: Autogen
         run: |
