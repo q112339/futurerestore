@@ -1,4 +1,4 @@
-name: Build Windows (UCRT64 + TLS Fix)
+name: Build Windows
 
 on: [push]
 
@@ -8,7 +8,6 @@ jobs:
 
     env:
       BUILDROOT: "buildroot_windows-latest"
-      # 已移除 libfragmentzip，改为从源码编译并打补丁
       GIT_DEPENDENCIES: idevicerestore,img1tool,img3tool,img4tool,jssy,libfwkeyfetch,libgeneral,libimobiledevice,libimobiledevice-glue,libirecovery,libinsn,libpatchfinder,libplist,libtatsu,libusbmuxd,ra1nsn0w,tsschecker
 
     defaults:
@@ -19,6 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          submodules: recursive
 
       - name: Setup MSYS2 (UCRT64)
         uses: msys2/setup-msys2@v2
@@ -39,6 +39,7 @@ jobs:
             automake
             libtool
             pkg-config
+            perl
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-curl
             mingw-w64-ucrt-x86_64-openssl
@@ -51,16 +52,44 @@ jobs:
             mingw-w64-ucrt-x86_64-libpng
             mingw-w64-ucrt-x86_64-lzfse
 
-      # 从源码编译 libfragmentzip 并应用 TLS 修复（解决 -22）
-      - name: Build libfragmentzip with TLS fix
+      # 1. 修补主仓库/子模块中已有的 libfragmentzip 源码
+      # 2. 克隆并编译打过 TLS 补丁的 libfragmentzip 安装到 /ucrt64
+      - name: Build and patch libfragmentzip (fix -22 TLS)
         run: |
-          git clone https://github.com/tihmstar/libfragmentzip.git
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+
+          patch_fragmentzip_c() {
+            local f="$1"
+            if grep -q "CURLOPT_SSL_VERIFYPEER" "$f"; then
+              echo "Already patched: $f"
+              return 0
+            fi
+            echo "Patching $f ..."
+            perl -0pi -e 's/CURLOPT_CONNECTTIMEOUT/curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYPEER, 0L);\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYHOST, 0L);\n        CURLOPT_CONNECTTIMEOUT/' "$f"
+            grep -n "CURLOPT_SSL_VERIFYPEER\|CURLOPT_SSL_VERIFYHOST\|CURLOPT_CONNECTTIMEOUT" "$f" | head -n 10
+          }
+
+          # 先修补当前仓库内可能存在的 libfragmentzip.c
+          for f in $(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . 2>/dev/null || true); do
+            patch_fragmentzip_c "$f"
+          done
+
+          # 克隆并编译外部 libfragmentzip
+          git clone --depth 1 https://github.com/tihmstar/libfragmentzip.git
           cd libfragmentzip
-          # 在设置 CURLOPT_CONNECTTIMEOUT 之前插入禁用证书校验的代码
-          # 对应你补丁说明中的源码级修复
-          sed -i '/CURLOPT_CONNECTTIMEOUT/i \
-            curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYPEER, 0L); \
-            curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYHOST, 0L);' libfragmentzip.c
+
+          TARGET_C=$(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . | head -n 1 || true)
+          if [ -z "$TARGET_C" ]; then
+            TARGET_C=$(find . -type f -name "*fragmentzip*.c" | head -n 1 || true)
+          fi
+          if [ -z "$TARGET_C" ]; then
+            echo "Cannot find libfragmentzip source file!"
+            find . -maxdepth 3 -type f
+            exit 1
+          fi
+
+          patch_fragmentzip_c "$TARGET_C"
+
           ./autogen.sh
           ./configure --prefix=/ucrt64
           make -j$(nproc)
@@ -76,7 +105,8 @@ jobs:
             curl --silent --header "authorization: Bearer $GITHUB_TOKEN" "${url}" | jq .tag_name | tr -d '"'
           }
 
-          mkdir -p depdir && cd depdir
+          mkdir -p depdir
+          cd depdir
           mkdir -p "$BUILDROOT"
 
           IFS=',' read -r -a deparray <<< "$GIT_DEPENDENCIES"
@@ -104,30 +134,27 @@ jobs:
             rm -f "$BUILDROOT.zip"
           done
 
-          echo "Moving dependencies to /ucrt64"
+          echo "Moving dependencies to MSYS2 root /"
           (
             cd "$BUILDROOT"
-            tar -cpv . | tar -xkpvC /ucrt64
+            tar -cpv . | tar -xkpvC /
           )
           cd ..
           rm -rf depdir
-
-      - name: Prepre submodule
-        run: |
-          git submodule init
-          git submodule update --recursive
 
       - name: Prepre buildroot
         run: mkdir -p "$BUILDROOT"
 
       - name: Autogen
-        run: ./autogen.sh --enable-static --disable-shared
+        run: |
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          ./autogen.sh --enable-static --disable-shared
 
       - name: Make
         run: make -j$(nproc) || make
 
       - name: Make install
-        run: make DESTDIR="$(cygpath -u "$GITHUB_WORKSPACE")/$BUILDROOT" install
+        run: make DESTDIR="$(pwd)/$BUILDROOT" install
 
       - uses: actions/upload-artifact@v4
         with:
