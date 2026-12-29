@@ -179,7 +179,6 @@ jobs:
             exit 1
           }
 
-          # 关键修复：将生成的头文件复制到 img4tool/ 子目录，满足 Makefile 的路径期望
           echo "Copying generated header into img4tool/ subdirectory..."
           mkdir -p img4tool
           if [ -f "include/img4tool/img4tool.hpp" ]; then
@@ -204,7 +203,8 @@ jobs:
 
           mkdir -p /ucrt64/lib/pkgconfig
           if [ -f /ucrt64/lib/pkgconfig/libimg4tool.pc ]; then
-            sed -i 's/^Version:.*/Version: 200.0.0/' /ucrt64/lib/pkgconfig/libimg4tool.pc
+            # 关键修正：将版本号强制设为 223，以满足 futurerestore 的 >= 223 要求
+            sed -i 's/^Version:.*/Version: 223/' /ucrt64/lib/pkgconfig/libimg4tool.pc
           else
             printf '%s\n' \
               'prefix=/ucrt64' \
@@ -214,7 +214,7 @@ jobs:
               '' \
               'Name: libimg4tool' \
               'Description: img4tool library' \
-              'Version: 200.0.0' \
+              'Version: 223' \
               'Libs: -L${libdir} -limg4tool -llzfse -lws2_32 -lwsock32' \
               'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libimg4tool.pc
           fi
