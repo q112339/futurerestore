@@ -221,9 +221,20 @@ jobs:
           sed -i '/#include "all.h"/a extern int print_tss_request;\nextern int print_tss_response;' tsschecker/main.c
           autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
           ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
-          for pc in /ucrt64/lib/pkgconfig/*tsschecker*.pc; do
-            [ -f "$pc" ] && sed -i 's/^Version:.*/Version: 346/' "$pc"
-          done
+          # 1Conan/tsschecker does not install a pkg-config file, but ra1nsn0w requires
+          # libtsschecker >= 346; also avoid a failing glob test as the last step command.
+          cat > /ucrt64/lib/pkgconfig/libtsschecker.pc << 'EOF'
+prefix=/ucrt64
+exec_prefix=${prefix}
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: libtsschecker
+Description: tsschecker version metadata
+Version: 346
+Libs: -L${libdir}
+Cflags: -I${includedir}
+EOF
 
       # ============================================================
       # 第5层：ra1nsn0w, idevicerestore (子模块)
