@@ -44,6 +44,7 @@ jobs:
             bison
             gettext
             mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-clang
             mingw-w64-ucrt-x86_64-curl
             mingw-w64-ucrt-x86_64-openssl
             mingw-w64-ucrt-x86_64-libzip
@@ -52,7 +53,7 @@ jobs:
             mingw-w64-ucrt-x86_64-lzfse
             mingw-w64-ucrt-x86_64-zstd
 
-      # --- 基础依赖 ---
+      # --- 基础依赖（包含 -22 TLS 修复） ---
       - name: Build and patch libfragmentzip (fix -22 TLS)
         run: |
           set -x
@@ -104,13 +105,15 @@ jobs:
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
           export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L/ucrt64/lib -llzfse -lws2_32 -lwsock32"
+          # libinsn 在 MSYS2 下建议使用 clang 编译
+          export CC=clang CXX=clang++
           for repo in img3tool img4tool libfwkeyfetch libinsn libpatchfinder; do
             rm -rf "$repo" && git clone "https://github.com/tihmstar/${repo}.git"
             cd "$repo" && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
             git config user.email "ci@github.com" && git config user.name "CI"
             COUNT=$(git rev-list --count HEAD)
             case $repo in
-              img3tool) MIN=14;; img4tool) MIN=162;; libfwkeyfetch) MIN=13;; libinsn) MIN=38;; libpatchfinder) MIN=176;;
+              img3tool) MIN=14;; img4tool) MIN=223;; libfwkeyfetch) MIN=13;; libinsn) MIN=67;; libpatchfinder) MIN=176;;
             esac
             if [ "$COUNT" -lt "$MIN" ]; then for i in $(seq $COUNT $MIN); do git commit --allow-empty -m "bump $i" >/dev/null; done; fi
             (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true; done
@@ -133,7 +136,7 @@ jobs:
             cd "$repo" && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
             git config user.email "ci@github.com" && git config user.name "CI"
             COUNT=$(git rev-list --count HEAD)
-            MIN=63 # ra1nsn0w
+            MIN=63
             if [ "$repo" == "idevicerestore" ]; then MIN=1; fi
             if [ "$COUNT" -lt "$MIN" ]; then for i in $(seq $COUNT $MIN); do git commit --allow-empty -m "bump $i" >/dev/null; done; fi
             (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true; done
