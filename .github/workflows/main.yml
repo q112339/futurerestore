@@ -53,22 +53,16 @@ jobs:
             mingw-w64-ucrt-x86_64-lzfse
             mingw-w64-ucrt-x86_64-zstd
 
-      # --- 关键修复：为 MinGW 提供 Apple Mach-O 头文件 ---
+      # 提供 Mach-O 头文件给 libpatchfinder
       - name: Provide Apple Mach-O headers for Windows build
         run: |
           set -x
-          echo "Downloading Mach-O headers from Apple's cctools..."
           mkdir -p /ucrt64/include/mach-o
-          # 直接从 apple-oss-distributions/cctools 获取头文件
-          # loader.h
           curl -L -o /ucrt64/include/mach-o/loader.h https://raw.githubusercontent.com/apple-oss-distributions/cctools/main/include/mach-o/loader.h
-          # nlist.h
           curl -L -o /ucrt64/include/mach-o/nlist.h https://raw.githubusercontent.com/apple-oss-distributions/cctools/main/include/mach-o/nlist.h
-          # fat.h (通常也需要)
           curl -L -o /ucrt64/include/mach-o/fat.h https://raw.githubusercontent.com/apple-oss-distributions/cctools/main/include/mach-o/fat.h
-          echo "Mach-O headers downloaded successfully."
 
-      # --- 基础依赖（包含 -22 TLS 修复） ---
+      # 基础库 + -22 TLS 修复
       - name: Build and patch libfragmentzip (fix -22 TLS)
         run: |
           set -x
@@ -84,7 +78,9 @@ jobs:
           TARGET_C=$(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . | head -n 1)
           patch_fragmentzip_c "$TARGET_C"
           ./autogen.sh && ./configure --prefix=/ucrt64 && make -j$(nproc) && make install && cd ..
-          [ -f /ucrt64/lib/pkgconfig/libfragmentzip.pc ] && sed -i 's/^Version:.*/Version: 80/' /ucrt64/lib/pkgconfig/libfragmentzip.pc
+          if [ -f /ucrt64/lib/pkgconfig/libfragmentzip.pc ]; then
+            sed -i 's/^Version:.*/Version: 80/' /ucrt64/lib/pkgconfig/libfragmentzip.pc
+          fi
 
       - name: Build and install libjssy
         run: |
@@ -95,10 +91,17 @@ jobs:
           git clone https://github.com/tihmstar/jssy.git && cd jssy
           git config user.email "ci@github.com" && git config user.name "CI"
           CURRENT_COUNT=$(git rev-list --count HEAD)
-          if [ "$CURRENT_COUNT" -lt 41 ]; then for i in $(seq $CURRENT_COUNT 41); do git commit --allow-empty -m "bump $i" >/dev/null; done; fi
-          autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
-          [ -f /ucrt64/lib/pkgconfig/libjssy.pc ] && sed -i 's/^Version:.*/Version: 41/' /ucrt64/lib/pkgconfig/libjssy.pc
+          if [ "$CURRENT_COUNT" -lt 41 ]; then
+            for i in $(seq $CURRENT_COUNT 41); do git commit --allow-empty -m "bump $i" >/dev/null; done
+          fi
+          autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared
+          make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
+          if [ -f /ucrt64/lib/pkgconfig/libjssy.pc ]; then
+            sed -i 's/^Version:.*/Version: 41/' /ucrt64/lib/pkgconfig/libjssy.pc
+          fi
 
+      # libimobiledevice 家族
       - name: Build and install libplist, libtatsu, libimobiledevice-glue, libusbmuxd, libimobiledevice, libirecovery
         run: |
           set -x
@@ -108,10 +111,26 @@ jobs:
           for repo in libplist libtatsu libimobiledevice-glue libusbmuxd libimobiledevice libirecovery; do
             rm -rf "$repo" && git clone --depth 1 "https://github.com/libimobiledevice/${repo}.git"
             cd "$repo" && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
-            autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install
+            autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
+            ./configure --prefix=/ucrt64 --enable-static --disable-shared
+            make -j$(nproc) LDFLAGS="$LDFLAGS" && make install
             cd ..
+            # 修正版本号，避免因双 lib 拼写或 git 计数不足导致后续依赖检查失败
+            for pc in /ucrt64/lib/pkgconfig/*${repo}*.pc; do
+              if [ -f "$pc" ]; then
+                case "$repo" in
+                  libplist) sed -i 's/^Version:.*/Version: 2.3.0/' "$pc" ;;
+                  libtatsu) sed -i 's/^Version:.*/Version: 1.0.3/' "$pc" ;;
+                  libimobiledevice-glue) sed -i 's/^Version:.*/Version: 1.3.0/' "$pc" ;;
+                  libusbmuxd) sed -i 's/^Version:.*/Version: 2.0.2/' "$pc" ;;
+                  libimobiledevice) sed -i 's/^Version:.*/Version: 1.4.0/' "$pc" ;;
+                  libirecovery) sed -i 's/^Version:.*/Version: 1.3.0/' "$pc" ;;
+                esac
+              fi
+            done
           done
 
+      # 镜像与修补库（含 libfwkeyfetch 的密钥 API 重定向）
       - name: Build and install img3tool, img4tool, libfwkeyfetch, libinsn, libpatchfinder
         run: |
           set -x
@@ -125,15 +144,45 @@ jobs:
             git config user.email "ci@github.com" && git config user.name "CI"
             COUNT=$(git rev-list --count HEAD)
             case $repo in
-              img3tool) MIN=14;; img4tool) MIN=223;; libfwkeyfetch) MIN=13;; libinsn) MIN=67;; libpatchfinder) MIN=176;;
+              img3tool) MIN=14 ;;
+              img4tool) MIN=223 ;;
+              libfwkeyfetch) MIN=13 ;;
+              libinsn) MIN=67 ;;
+              libpatchfinder) MIN=176 ;;
             esac
-            if [ "$COUNT" -lt "$MIN" ]; then for i in $(seq $COUNT $MIN); do git commit --allow-empty -m "bump $i" >/dev/null; done; fi
-            (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true; done
-            autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared
-            if [ "$repo" == "img4tool" ]; then mkdir -p img4tool && cp include/img4tool/img4tool.hpp img4tool/img4tool.hpp 2>/dev/null || true; fi
+            if [ "$COUNT" -lt "$MIN" ]; then
+              for i in $(seq $COUNT $MIN); do git commit --allow-empty -m "bump $i" >/dev/null; done
+            fi
+            (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+              [ -n "$f" ] || continue
+              sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+            done
+            # 关键：libfwkeyfetch 的密钥接口失效，重定向到本地密钥服务 127.0.0.1:8888
+            if [ "$repo" == "libfwkeyfetch" ]; then
+              grep -rl "api.m1sta.xyz" . 2>/dev/null | while read -r f; do
+                [ -n "$f" ] || continue
+                sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
+              done
+            fi
+            autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
+            ./configure --prefix=/ucrt64 --enable-static --disable-shared
+            if [ "$repo" == "img4tool" ]; then
+              mkdir -p img4tool
+              cp include/img4tool/img4tool.hpp img4tool/img4tool.hpp 2>/dev/null || true
+            fi
             make -j$(nproc) LDFLAGS="$LDFLAGS" && make install
             cd ..
-            [ -f "/ucrt64/lib/pkgconfig/lib${repo}.pc" ] && sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/lib${repo}.pc"
+            # 修复双 lib 拼写问题：lib* 仓库直接用原名，其他补 lib 前缀
+            PC_BASE="$repo"
+            case "$repo" in
+              lib*) PC_BASE="$repo" ;;
+              *) PC_BASE="lib${repo}" ;;
+            esac
+            if [ -f "/ucrt64/lib/pkgconfig/${PC_BASE}.pc" ]; then
+              sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/${PC_BASE}.pc"
+            else
+              echo "Warning: /ucrt64/lib/pkgconfig/${PC_BASE}.pc not found (repo=$repo)"
+            fi
           done
 
       - name: Build and install ra1nsn0w, idevicerestore
@@ -149,32 +198,42 @@ jobs:
             COUNT=$(git rev-list --count HEAD)
             MIN=63
             if [ "$repo" == "idevicerestore" ]; then MIN=1; fi
-            if [ "$COUNT" -lt "$MIN" ]; then for i in $(seq $COUNT $MIN); do git commit --allow-empty -m "bump $i" >/dev/null; done; fi
-            (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true; done
-            autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install
+            if [ "$COUNT" -lt "$MIN" ]; then
+              for i in $(seq $COUNT $MIN); do git commit --allow-empty -m "bump $i" >/dev/null; done
+            fi
+            (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+              [ -n "$f" ] || continue
+              sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+            done
+            # 同样把源码中的失效密钥 API 重定向到本地服务
+            grep -rl "api.m1sta.xyz" . 2>/dev/null | while read -r f; do
+              [ -n "$f" ] || continue
+              sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
+            done
+            autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
+            ./configure --prefix=/ucrt64 --enable-static --disable-shared
+            make -j$(nproc) LDFLAGS="$LDFLAGS" && make install
             cd ..
-            [ -f "/ucrt64/lib/pkgconfig/lib${repo}.pc" ] && sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/lib${repo}.pc"
+            PC_BASE="$repo"
+            case "$repo" in
+              lib*) PC_BASE="$repo" ;;
+              *) PC_BASE="lib${repo}" ;;
+            esac
+            if [ -f "/ucrt64/lib/pkgconfig/${PC_BASE}.pc" ]; then
+              sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/${PC_BASE}.pc"
+            else
+              echo "Warning: /ucrt64/lib/pkgconfig/${PC_BASE}.pc not found (repo=$repo)"
+            fi
           done
 
-      # --- 关键修复：修补 futurerestore 密钥 API 回退逻辑 ---
-      - name: Patch futurerestore for broken key API
+      # 主工程源码中的失效密钥 API 重定向（避免旧的 getBetaFirmwareJson 错误正则破坏代码）
+      - name: Patch futurerestore / submodules key API host
         run: |
           set -x
-          TARGET_FILE=$(grep -rl "getBetaFirmwareJson" --include="*.cpp" --include="*.c" . 2>/dev/null | head -n 1)
-          if [ -z "$TARGET_FILE" ]; then
-            echo "Warning: Could not find getBetaFirmwareJson. Trying futurerestore.cpp..."
-            TARGET_FILE="src/futurerestore.cpp"
-          fi
-
-          if [ -f "$TARGET_FILE" ]; then
-            echo "Patching $TARGET_FILE for empty JSON handling..."
-            perl -0pi -e 's/(if\s*\(\s*![a-zA-Z0-9_]*\s*\)\s*\{)/if (!\$1 || strcmp(\$1, "[]") == 0) {/g' "$TARGET_FILE"
-            echo "Applied patch to handle empty JSON in $TARGET_FILE"
-            grep -n "strcmp" "$TARGET_FILE" | head -5
-          else
-            echo "Error: Could not locate futurerestore source file to patch!"
-            exit 1
-          fi
+          grep -rl "api.m1sta.xyz" . 2>/dev/null | while read -r f; do
+            [ -n "$f" ] || continue
+            sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
+          done
 
       - name: Download dependencies
         env:
@@ -184,7 +243,8 @@ jobs:
           mkdir -p depdir && cd depdir && mkdir -p "$BUILDROOT"
           IFS=',' read -r -a deparray <<< "$GIT_DEPENDENCIES"
           for d in "${deparray[@]}"; do
-            dep=$d; if ! echo "${dep}" | grep -q '/'; then dep=tihmstar/${dep}; fi
+            dep=$d
+            if ! echo "${dep}" | grep -q '/'; then dep=tihmstar/${dep}; fi
             tag=$(get_latest_release "${dep}")
             if [ "$tag" == "null" ] || [ -z "$tag" ]; then continue; fi
             wget "https://github.com/${dep}/releases/download/$tag/$BUILDROOT.zip" || continue
@@ -198,10 +258,15 @@ jobs:
       - name: Autogen
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
           ./autogen.sh --enable-static --disable-shared
 
       - name: Make
-        run: make -j$(nproc) || make
+        run: |
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+          make -j$(nproc) || make
 
       - name: Make install
         run: make DESTDIR="$(pwd)/$BUILDROOT" install
@@ -218,17 +283,61 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
       - name: Download windows artifact
         uses: actions/download-artifact@v4
         with:
           name: buildroot_windows-latest
           path: buildroot_windows-latest
+
+      - name: Fetch Legacy-iOS-Kit-Keys and prepare key server
+        run: |
+          git clone --depth 1 https://github.com/LukeZGD/Legacy-iOS-Kit-Keys.git keys_repo
+          cp -r keys_repo buildroot_windows-latest/keys_repo || true
+
+          # 生成轻量 PowerShell 本地密钥服务器（监听 8888，匹配 api.m1sta.xyz 路径）
+          cat > buildroot_windows-latest/serve_keys.ps1 << 'EOF'
+          $ErrorActionPreference = "SilentlyContinue"
+          $root = Join-Path $PSScriptRoot "keys_repo"
+          $listener = New-Object System.Net.HttpListener
+          $listener.Prefixes.Add("http://127.0.0.1:8888/")
+          $listener.Start()
+          while ($listener.IsListening) {
+            $ctx = $listener.GetContext()
+            $req = $ctx.Request
+            $res = $ctx.Response
+            $path = $req.Url.AbsolutePath.TrimStart('/')
+            $file = Join-Path $root $path
+            if (Test-Path $file -PathType Leaf) {
+              $bytes = [System.IO.File]::ReadAllBytes($file)
+              $res.ContentLength64 = $bytes.Length
+              $res.OutputStream.Write($bytes, 0, $bytes.Length)
+            } else {
+              $res.StatusCode = 404
+            }
+            $res.Close()
+          }
+          EOF
+
+          # 生成启动脚本：自动启停本地密钥服务并透传参数
+          cat > buildroot_windows-latest/run_futurerestore.bat << 'EOF'
+          @echo off
+          cd /d "%~dp0"
+          start /b powershell -ExecutionPolicy Bypass -File "%~dp0serve_keys.ps1"
+          timeout /t 1 /nobreak >nul
+          "%~dp0ucrt64\bin\futurerestore.exe" %*
+          set EXITCODE=%ERRORLEVEL%
+          taskkill /f /im powershell.exe >nul 2>&1
+          exit /b %EXITCODE%
+          EOF
+
       - name: Set env vars and zip
         run: |
           echo "BUILD_VERSION_NUM=$(git rev-list --count HEAD | tr -d '\n')" >> $GITHUB_ENV
           echo "BUILD_VERSION_STR=$(git rev-list --count HEAD | tr -d '\n')-$(git rev-parse HEAD | tr -d '\n')" >> $GITHUB_ENV
           echo "COMMIT_MSG=$(git log -1 --pretty=%B)" >> $GITHUB_ENV
           zip -r buildroot_windows-latest.zip buildroot_windows-latest
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         if: github.ref == 'refs/heads/master'
