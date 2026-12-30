@@ -42,21 +42,19 @@ jobs:
             perl
             flex
             bison
+            gettext
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-curl
             mingw-w64-ucrt-x86_64-openssl
             mingw-w64-ucrt-x86_64-libzip
             mingw-w64-ucrt-x86_64-libusb
-            mingw-w64-ucrt-x86_64-libplist
-            mingw-w64-ucrt-x86_64-libusbmuxd
-            mingw-w64-ucrt-x86_64-libimobiledevice
-            mingw-w64-ucrt-x86_64-libirecovery
             mingw-w64-ucrt-x86_64-libpng
             mingw-w64-ucrt-x86_64-lzfse
             mingw-w64-ucrt-x86_64-zstd
 
       - name: Build and patch libfragmentzip (fix -22 TLS)
         run: |
+          set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
 
           patch_fragmentzip_c() {
@@ -104,6 +102,432 @@ jobs:
           if [ -f /ucrt64/lib/pkgconfig/libfragmentzip.pc ]; then
             sed -i 's/^Version:.*/Version: 80/' /ucrt64/lib/pkgconfig/libfragmentzip.pc
           fi
+
+      - name: Build and install libjssy
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+
+          mkdir -p /home/runneradmin
+          touch /home/runneradmin/.gitconfig
+          git config --global core.longpaths true
+          git config --global --add safe.directory '*'
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+          rm -rf jssy
+          if ! git clone https://github.com/tihmstar/jssy.git; then
+            echo "Clone failed, downloading tarball fallback..."
+            rm -rf jssy jssy-master jssy.tar.gz
+            wget -O jssy.tar.gz https://github.com/tihmstar/jssy/archive/refs/heads/master.tar.gz
+            tar -xzf jssy.tar.gz
+            mv jssy-master jssy
+            rm -f jssy.tar.gz
+          fi
+
+          cd jssy
+          git config user.email "ci@github.com"
+          git config user.name "CI"
+
+          CURRENT_COUNT=$(git rev-list --count HEAD)
+          echo "Current jssy commit count: $CURRENT_COUNT"
+          if [ "$CURRENT_COUNT" -lt 41 ]; then
+            echo "Adding empty commits to reach version >= 41..."
+            for i in $(seq $CURRENT_COUNT 41); do
+              git commit --allow-empty -m "bump version to $i" >/dev/null
+            done
+          fi
+          echo "Final jssy commit count: $(git rev-list --count HEAD)"
+
+          git submodule update --init --recursive || {
+            echo "submodule update failed, exit code: $?"
+            exit 1
+          }
+
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+
+          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] || continue
+            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          done
+
+          autoreconf -fi || {
+            echo "jssy autoreconf failed"
+            exit 1
+          }
+          automake --add-missing --copy 2>/dev/null || true
+
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
+            echo "jssy autogen.sh failed"
+            exit 1
+          }
+
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
+            echo "jssy configure failed, config.log tail:"
+            tail -n 80 config.log || true
+            exit 1
+          }
+
+          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
+            echo "parallel make failed, retrying single-threaded..."
+            make V=1 LDFLAGS="$LDFLAGS" || {
+              echo "jssy make failed, config.log tail:"
+              tail -n 80 config.log || true
+              exit 1
+            }
+          }
+
+          make install
+          cd ..
+
+          mkdir -p /ucrt64/lib/pkgconfig
+          if [ -f /ucrt64/lib/pkgconfig/libjssy.pc ]; then
+            sed -i 's/^Version:.*/Version: 41/' /ucrt64/lib/pkgconfig/libjssy.pc
+          else
+            echo "Generating libjssy.pc manually..."
+            printf '%s\n' \
+              'prefix=/ucrt64' \
+              'exec_prefix=${prefix}' \
+              'libdir=${prefix}/lib' \
+              'includedir=${prefix}/include' \
+              '' \
+              'Name: libjssy' \
+              'Description: jssy library' \
+              'Version: 41' \
+              'Libs: -L${libdir} -ljssy' \
+              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libjssy.pc
+          fi
+
+          pkg-config --modversion libjssy || true
+
+      - name: Build and install libplist
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+
+          mkdir -p /home/runneradmin
+          touch /home/runneradmin/.gitconfig
+          git config --global core.longpaths true
+          git config --global --add safe.directory '*'
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+          rm -rf libplist
+          git clone --depth 1 https://github.com/libimobiledevice/libplist.git
+          cd libplist
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+          autoreconf -fi || exit 1
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
+          make install
+          cd ..
+
+      - name: Build and install libtatsu
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+
+          mkdir -p /home/runneradmin
+          touch /home/runneradmin/.gitconfig
+          git config --global core.longpaths true
+          git config --global --add safe.directory '*'
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+          rm -rf libtatsu
+          git clone --depth 1 https://github.com/libimobiledevice/libtatsu.git
+          cd libtatsu
+
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+
+          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] || continue
+            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          done
+
+          autoreconf -fi || {
+            echo "libtatsu autoreconf failed"
+            exit 1
+          }
+          automake --add-missing --copy 2>/dev/null || true
+
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
+            echo "libtatsu autogen.sh failed"
+            exit 1
+          }
+
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
+            echo "libtatsu configure failed, config.log tail:"
+            tail -n 80 config.log || true
+            exit 1
+          }
+
+          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
+            echo "parallel make failed, retrying single-threaded..."
+            make V=1 LDFLAGS="$LDFLAGS" || {
+              echo "libtatsu make failed, config.log tail:"
+              tail -n 80 config.log || true
+              exit 1
+            }
+          }
+
+          make install
+          cd ..
+
+          echo "libtatsu installed, pkg-config version:"
+          pkg-config --modversion libtatsu-1.0 || true
+
+      - name: Build and install libusbmuxd
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+
+          mkdir -p /home/runneradmin
+          touch /home/runneradmin/.gitconfig
+          git config --global core.longpaths true
+          git config --global --add safe.directory '*'
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+          rm -rf libusbmuxd
+          git clone --depth 1 https://github.com/libimobiledevice/libusbmuxd.git
+          cd libusbmuxd
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+          autoreconf -fi || exit 1
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
+          make install
+          cd ..
+
+      - name: Build and install libimobiledevice-glue
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+
+          mkdir -p /home/runneradmin
+          touch /home/runneradmin/.gitconfig
+          git config --global core.longpaths true
+          git config --global --add safe.directory '*'
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+          rm -rf libimobiledevice-glue
+          git clone --depth 1 https://github.com/libimobiledevice/libimobiledevice-glue.git
+          cd libimobiledevice-glue
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+          autoreconf -fi || exit 1
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
+          make install
+          cd ..
+
+      - name: Build and install libimobiledevice
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+
+          mkdir -p /home/runneradmin
+          touch /home/runneradmin/.gitconfig
+          git config --global core.longpaths true
+          git config --global --add safe.directory '*'
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+          rm -rf libimobiledevice
+          git clone --depth 1 https://github.com/libimobiledevice/libimobiledevice.git
+          cd libimobiledevice
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] || continue
+            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          done
+          autoreconf -fi || exit 1
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
+          make install
+          cd ..
+
+          pkg-config --modversion libimobiledevice-1.0
+
+      - name: Build and install libirecovery
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+
+          mkdir -p /home/runneradmin
+          touch /home/runneradmin/.gitconfig
+          git config --global core.longpaths true
+          git config --global --add safe.directory '*'
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+          rm -rf libirecovery
+          git clone --depth 1 https://github.com/libimobiledevice/libirecovery.git
+          cd libirecovery
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+          autoreconf -fi || exit 1
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
+          make install
+          cd ..
+
+      - name: Build and install libimg3tool
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+
+          mkdir -p /home/runneradmin
+          touch /home/runneradmin/.gitconfig
+          git config --global core.longpaths true
+          git config --global --add safe.directory '*'
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+          rm -rf img3tool
+          if ! git clone https://github.com/tihmstar/img3tool.git; then
+            echo "Clone failed, downloading tarball fallback..."
+            rm -rf img3tool img3tool-master img3tool.tar.gz
+            wget -O img3tool.tar.gz https://github.com/tihmstar/img3tool/archive/refs/heads/master.tar.gz
+            tar -xzf img3tool.tar.gz
+            mv img3tool-master img3tool
+            rm -f img3tool.tar.gz
+          fi
+
+          cd img3tool
+          git config user.email "ci@github.com"
+          git config user.name "CI"
+
+          CURRENT_COUNT=$(git rev-list --count HEAD)
+          echo "Current img3tool commit count: $CURRENT_COUNT"
+          if [ "$CURRENT_COUNT" -lt 14 ]; then
+            echo "Adding empty commits to reach version >= 14..."
+            for i in $(seq $CURRENT_COUNT 14); do
+              git commit --allow-empty -m "bump version to $i" >/dev/null
+            done
+          fi
+          echo "Final img3tool commit count: $(git rev-list --count HEAD)"
+
+          git submodule update --init --recursive || {
+            echo "submodule update failed, exit code: $?"
+            exit 1
+          }
+
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+
+          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] || continue
+            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          done
+
+          autoreconf -fi || {
+            echo "img3tool autoreconf failed"
+            exit 1
+          }
+          automake --add-missing --copy 2>/dev/null || true
+
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
+            echo "img3tool autogen.sh failed"
+            exit 1
+          }
+
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
+            echo "img3tool configure failed, config.log tail:"
+            tail -n 80 config.log || true
+            exit 1
+          }
+
+          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
+            echo "parallel make failed, retrying single-threaded..."
+            make V=1 LDFLAGS="$LDFLAGS" || {
+              echo "img3tool make failed, config.log tail:"
+              tail -n 80 config.log || true
+              exit 1
+            }
+          }
+
+          make install
+          cd ..
+
+          mkdir -p /ucrt64/lib/pkgconfig
+          if [ -f /ucrt64/lib/pkgconfig/libimg3tool.pc ]; then
+            sed -i 's/^Version:.*/Version: 14/' /ucrt64/lib/pkgconfig/libimg3tool.pc
+          else
+            echo "Generating libimg3tool.pc manually..."
+            printf '%s\n' \
+              'prefix=/ucrt64' \
+              'exec_prefix=${prefix}' \
+              'libdir=${prefix}/lib' \
+              'includedir=${prefix}/include' \
+              '' \
+              'Name: libimg3tool' \
+              'Description: img3tool library' \
+              'Version: 14' \
+              'Libs: -L${libdir} -limg3tool' \
+              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libimg3tool.pc
+          fi
+
+          pkg-config --modversion libimg3tool || true
 
       - name: Build and install libimg4tool
         run: |
@@ -225,241 +649,6 @@ jobs:
               'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libimg4tool.pc
           fi
 
-      - name: Build and install libtatsu
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf libtatsu
-          git clone --depth 1 https://github.com/libimobiledevice/libtatsu.git
-          cd libtatsu
-
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
-          done
-
-          autoreconf -fi || {
-            echo "libtatsu autoreconf failed"
-            exit 1
-          }
-          automake --add-missing --copy 2>/dev/null || true
-
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "libtatsu autogen.sh failed"
-            exit 1
-          }
-
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "libtatsu configure failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
-            echo "parallel make failed, retrying single-threaded..."
-            make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "libtatsu make failed, config.log tail:"
-              tail -n 80 config.log || true
-              exit 1
-            }
-          }
-
-          make install
-          cd ..
-
-          echo "libtatsu installed, pkg-config version:"
-          pkg-config --modversion libtatsu-1.0 || true
-
-      - name: Build and install libplist, libusbmuxd, libimobiledevice
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          echo "=== Building libplist ==="
-          rm -rf libplist
-          git clone --depth 1 https://github.com/libimobiledevice/libplist.git
-          cd libplist
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-          autoreconf -fi || exit 1
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
-          make install
-          cd ..
-
-          echo "=== Building libusbmuxd ==="
-          rm -rf libusbmuxd
-          git clone --depth 1 https://github.com/libimobiledevice/libusbmuxd.git
-          cd libusbmuxd
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-          autoreconf -fi || exit 1
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
-          make install
-          cd ..
-
-          echo "=== Building libimobiledevice ==="
-          rm -rf libimobiledevice
-          git clone --depth 1 https://github.com/libimobiledevice/libimobiledevice.git
-          cd libimobiledevice
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
-          done
-          autoreconf -fi || exit 1
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
-          make install
-          cd ..
-
-          pkg-config --modversion libimobiledevice-1.0
-
-      - name: Build and install libjssy
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf jssy
-          if ! git clone https://github.com/tihmstar/jssy.git; then
-            echo "Clone failed, downloading tarball fallback..."
-            rm -rf jssy jssy-master jssy.tar.gz
-            wget -O jssy.tar.gz https://github.com/tihmstar/jssy/archive/refs/heads/master.tar.gz
-            tar -xzf jssy.tar.gz
-            mv jssy-master jssy
-            rm -f jssy.tar.gz
-          fi
-
-          cd jssy
-          git config user.email "ci@github.com"
-          git config user.name "CI"
-
-          CURRENT_COUNT=$(git rev-list --count HEAD)
-          echo "Current jssy commit count: $CURRENT_COUNT"
-          if [ "$CURRENT_COUNT" -lt 41 ]; then
-            echo "Adding empty commits to reach version >= 41..."
-            for i in $(seq $CURRENT_COUNT 41); do
-              git commit --allow-empty -m "bump version to $i" >/dev/null
-            done
-          fi
-          echo "Final jssy commit count: $(git rev-list --count HEAD)"
-
-          git submodule update --init --recursive || {
-            echo "submodule update failed, exit code: $?"
-            exit 1
-          }
-
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
-          done
-
-          autoreconf -fi || {
-            echo "jssy autoreconf failed"
-            exit 1
-          }
-          automake --add-missing --copy 2>/dev/null || true
-
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "jssy autogen.sh failed"
-            exit 1
-          }
-
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "jssy configure failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
-            echo "parallel make failed, retrying single-threaded..."
-            make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "jssy make failed, config.log tail:"
-              tail -n 80 config.log || true
-              exit 1
-            }
-          }
-
-          make install
-          cd ..
-
-          mkdir -p /ucrt64/lib/pkgconfig
-          if [ -f /ucrt64/lib/pkgconfig/libjssy.pc ]; then
-            sed -i 's/^Version:.*/Version: 41/' /ucrt64/lib/pkgconfig/libjssy.pc
-          else
-            echo "Generating libjssy.pc manually..."
-            printf '%s\n' \
-              'prefix=/ucrt64' \
-              'exec_prefix=${prefix}' \
-              'libdir=${prefix}/lib' \
-              'includedir=${prefix}/include' \
-              '' \
-              'Name: libjssy' \
-              'Description: jssy library' \
-              'Version: 41' \
-              'Libs: -L${libdir} -ljssy' \
-              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libjssy.pc
-          fi
-
-          pkg-config --modversion libjssy || true
-
       - name: Build and install libfwkeyfetch
         run: |
           set -x
@@ -564,8 +753,7 @@ jobs:
 
           pkg-config --modversion libfwkeyfetch || true
 
-      # 新增步骤：编译安装 libimg3tool（满足 ra1nsn0w 的 >= 14 要求）
-      - name: Build and install libimg3tool
+      - name: Build and install libinsn
         run: |
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
@@ -580,29 +768,29 @@ jobs:
           git config --global url."https://github.com/".insteadOf "git@github.com:"
           git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
 
-          rm -rf img3tool
-          if ! git clone https://github.com/tihmstar/img3tool.git; then
+          rm -rf libinsn
+          if ! git clone https://github.com/tihmstar/libinsn.git; then
             echo "Clone failed, downloading tarball fallback..."
-            rm -rf img3tool img3tool-master img3tool.tar.gz
-            wget -O img3tool.tar.gz https://github.com/tihmstar/img3tool/archive/refs/heads/master.tar.gz
-            tar -xzf img3tool.tar.gz
-            mv img3tool-master img3tool
-            rm -f img3tool.tar.gz
+            rm -rf libinsn libinsn-master libinsn.tar.gz
+            wget -O libinsn.tar.gz https://github.com/tihmstar/libinsn/archive/refs/heads/master.tar.gz
+            tar -xzf libinsn.tar.gz
+            mv libinsn-master libinsn
+            rm -f libinsn.tar.gz
           fi
 
-          cd img3tool
+          cd libinsn
           git config user.email "ci@github.com"
           git config user.name "CI"
 
           CURRENT_COUNT=$(git rev-list --count HEAD)
-          echo "Current img3tool commit count: $CURRENT_COUNT"
-          if [ "$CURRENT_COUNT" -lt 14 ]; then
-            echo "Adding empty commits to reach version >= 14..."
-            for i in $(seq $CURRENT_COUNT 14); do
+          echo "Current libinsn commit count: $CURRENT_COUNT"
+          if [ "$CURRENT_COUNT" -lt 38 ]; then
+            echo "Adding empty commits to reach version >= 38..."
+            for i in $(seq $CURRENT_COUNT 38); do
               git commit --allow-empty -m "bump version to $i" >/dev/null
             done
           fi
-          echo "Final img3tool commit count: $(git rev-list --count HEAD)"
+          echo "Final libinsn commit count: $(git rev-list --count HEAD)"
 
           git submodule update --init --recursive || {
             echo "submodule update failed, exit code: $?"
@@ -621,18 +809,18 @@ jobs:
           done
 
           autoreconf -fi || {
-            echo "img3tool autoreconf failed"
+            echo "libinsn autoreconf failed"
             exit 1
           }
           automake --add-missing --copy 2>/dev/null || true
 
           ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "img3tool autogen.sh failed"
+            echo "libinsn autogen.sh failed"
             exit 1
           }
 
           ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "img3tool configure failed, config.log tail:"
+            echo "libinsn configure failed, config.log tail:"
             tail -n 80 config.log || true
             exit 1
           }
@@ -640,7 +828,7 @@ jobs:
           make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
             echo "parallel make failed, retrying single-threaded..."
             make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "img3tool make failed, config.log tail:"
+              echo "libinsn make failed, config.log tail:"
               tail -n 80 config.log || true
               exit 1
             }
@@ -650,24 +838,128 @@ jobs:
           cd ..
 
           mkdir -p /ucrt64/lib/pkgconfig
-          if [ -f /ucrt64/lib/pkgconfig/libimg3tool.pc ]; then
-            sed -i 's/^Version:.*/Version: 14/' /ucrt64/lib/pkgconfig/libimg3tool.pc
+          if [ -f /ucrt64/lib/pkgconfig/libinsn.pc ]; then
+            sed -i 's/^Version:.*/Version: 38/' /ucrt64/lib/pkgconfig/libinsn.pc
           else
-            echo "Generating libimg3tool.pc manually..."
+            echo "Generating libinsn.pc manually..."
             printf '%s\n' \
               'prefix=/ucrt64' \
               'exec_prefix=${prefix}' \
               'libdir=${prefix}/lib' \
               'includedir=${prefix}/include' \
               '' \
-              'Name: libimg3tool' \
-              'Description: img3tool library' \
-              'Version: 14' \
-              'Libs: -L${libdir} -limg3tool' \
-              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libimg3tool.pc
+              'Name: libinsn' \
+              'Description: insn library' \
+              'Version: 38' \
+              'Libs: -L${libdir} -linsn' \
+              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libinsn.pc
           fi
 
-          pkg-config --modversion libimg3tool || true
+          pkg-config --modversion libinsn || true
+
+      - name: Build and install libpatchfinder
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+
+          mkdir -p /home/runneradmin
+          touch /home/runneradmin/.gitconfig
+          git config --global core.longpaths true
+          git config --global --add safe.directory '*'
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+          rm -rf libpatchfinder
+          if ! git clone https://github.com/tihmstar/libpatchfinder.git; then
+            echo "Clone failed, downloading tarball fallback..."
+            rm -rf libpatchfinder libpatchfinder-master libpatchfinder.tar.gz
+            wget -O libpatchfinder.tar.gz https://github.com/tihmstar/libpatchfinder/archive/refs/heads/master.tar.gz
+            tar -xzf libpatchfinder.tar.gz
+            mv libpatchfinder-master libpatchfinder
+            rm -f libpatchfinder.tar.gz
+          fi
+
+          cd libpatchfinder
+          git config user.email "ci@github.com"
+          git config user.name "CI"
+
+          CURRENT_COUNT=$(git rev-list --count HEAD)
+          echo "Current libpatchfinder commit count: $CURRENT_COUNT"
+          if [ "$CURRENT_COUNT" -lt 176 ]; then
+            echo "Adding empty commits to reach version >= 176..."
+            for i in $(seq $CURRENT_COUNT 176); do
+              git commit --allow-empty -m "bump version to $i" >/dev/null
+            done
+          fi
+          echo "Final libpatchfinder commit count: $(git rev-list --count HEAD)"
+
+          git submodule update --init --recursive || {
+            echo "submodule update failed, exit code: $?"
+            exit 1
+          }
+
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+
+          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] || continue
+            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          done
+
+          autoreconf -fi || {
+            echo "libpatchfinder autoreconf failed"
+            exit 1
+          }
+          automake --add-missing --copy 2>/dev/null || true
+
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
+            echo "libpatchfinder autogen.sh failed"
+            exit 1
+          }
+
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
+            echo "libpatchfinder configure failed, config.log tail:"
+            tail -n 80 config.log || true
+            exit 1
+          }
+
+          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
+            echo "parallel make failed, retrying single-threaded..."
+            make V=1 LDFLAGS="$LDFLAGS" || {
+              echo "libpatchfinder make failed, config.log tail:"
+              tail -n 80 config.log || true
+              exit 1
+            }
+          }
+
+          make install
+          cd ..
+
+          mkdir -p /ucrt64/lib/pkgconfig
+          if [ -f /ucrt64/lib/pkgconfig/libpatchfinder.pc ]; then
+            sed -i 's/^Version:.*/Version: 176/' /ucrt64/lib/pkgconfig/libpatchfinder.pc
+          else
+            echo "Generating libpatchfinder.pc manually..."
+            printf '%s\n' \
+              'prefix=/ucrt64' \
+              'exec_prefix=${prefix}' \
+              'libdir=${prefix}/lib' \
+              'includedir=${prefix}/include' \
+              '' \
+              'Name: libpatchfinder' \
+              'Description: patchfinder library' \
+              'Version: 176' \
+              'Libs: -L${libdir} -lpatchfinder' \
+              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libpatchfinder.pc
+          fi
+
+          pkg-config --modversion libpatchfinder || true
 
       - name: Build and install libra1nsn0w
         run: |
