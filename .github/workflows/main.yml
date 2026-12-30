@@ -291,7 +291,7 @@ jobs:
             [ -n "$f" ] && sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
           set -o pipefail
-          (autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install) 2>&1 | tee /tmp/libipatcher_build.log || {
+          (autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared --without-iBoot64Patcher && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install) 2>&1 | tee /tmp/libipatcher_build.log || {
             echo "::error title=libipatcher build failed::$(tail -n 45 /tmp/libipatcher_build.log | tr '\n' ' ' | cut -c1-3000)"
             echo "::error title=libipatcher config.log::$(tail -n 25 config.log 2>/dev/null | tr '\n' ' ' | cut -c1-2000)"
             exit 1
