@@ -53,6 +53,21 @@ jobs:
             mingw-w64-ucrt-x86_64-lzfse
             mingw-w64-ucrt-x86_64-zstd
 
+      # --- 关键修复：为 MinGW 提供 Apple Mach-O 头文件 ---
+      - name: Provide Apple Mach-O headers for Windows build
+        run: |
+          set -x
+          echo "Downloading Mach-O headers from Apple's cctools..."
+          mkdir -p /ucrt64/include/mach-o
+          # 直接从 apple-oss-distributions/cctools 获取头文件
+          # loader.h
+          curl -L -o /ucrt64/include/mach-o/loader.h https://raw.githubusercontent.com/apple-oss-distributions/cctools/main/include/mach-o/loader.h
+          # nlist.h
+          curl -L -o /ucrt64/include/mach-o/nlist.h https://raw.githubusercontent.com/apple-oss-distributions/cctools/main/include/mach-o/nlist.h
+          # fat.h (通常也需要)
+          curl -L -o /ucrt64/include/mach-o/fat.h https://raw.githubusercontent.com/apple-oss-distributions/cctools/main/include/mach-o/fat.h
+          echo "Mach-O headers downloaded successfully."
+
       # --- 基础依赖（包含 -22 TLS 修复） ---
       - name: Build and patch libfragmentzip (fix -22 TLS)
         run: |
@@ -84,7 +99,6 @@ jobs:
           autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
           [ -f /ucrt64/lib/pkgconfig/libjssy.pc ] && sed -i 's/^Version:.*/Version: 41/' /ucrt64/lib/pkgconfig/libjssy.pc
 
-      # --- libimobiledevice 家族 ---
       - name: Build and install libplist, libtatsu, libimobiledevice-glue, libusbmuxd, libimobiledevice, libirecovery
         run: |
           set -x
@@ -98,14 +112,12 @@ jobs:
             cd ..
           done
 
-      # --- 镜像与修补库 ---
       - name: Build and install img3tool, img4tool, libfwkeyfetch, libinsn, libpatchfinder
         run: |
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
           export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L/ucrt64/lib -llzfse -lws2_32 -lwsock32"
-          # libinsn 在 MSYS2 下建议使用 clang 编译
           export CC=clang CXX=clang++
           for repo in img3tool img4tool libfwkeyfetch libinsn libpatchfinder; do
             rm -rf "$repo" && git clone "https://github.com/tihmstar/${repo}.git"
@@ -124,7 +136,6 @@ jobs:
             [ -f "/ucrt64/lib/pkgconfig/lib${repo}.pc" ] && sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/lib${repo}.pc"
           done
 
-      # --- 降级与刷机核心 ---
       - name: Build and install ra1nsn0w, idevicerestore
         run: |
           set -x
@@ -144,6 +155,26 @@ jobs:
             cd ..
             [ -f "/ucrt64/lib/pkgconfig/lib${repo}.pc" ] && sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/lib${repo}.pc"
           done
+
+      # --- 关键修复：修补 futurerestore 密钥 API 回退逻辑 ---
+      - name: Patch futurerestore for broken key API
+        run: |
+          set -x
+          TARGET_FILE=$(grep -rl "getBetaFirmwareJson" --include="*.cpp" --include="*.c" . 2>/dev/null | head -n 1)
+          if [ -z "$TARGET_FILE" ]; then
+            echo "Warning: Could not find getBetaFirmwareJson. Trying futurerestore.cpp..."
+            TARGET_FILE="src/futurerestore.cpp"
+          fi
+
+          if [ -f "$TARGET_FILE" ]; then
+            echo "Patching $TARGET_FILE for empty JSON handling..."
+            perl -0pi -e 's/(if\s*\(\s*![a-zA-Z0-9_]*\s*\)\s*\{)/if (!\$1 || strcmp(\$1, "[]") == 0) {/g' "$TARGET_FILE"
+            echo "Applied patch to handle empty JSON in $TARGET_FILE"
+            grep -n "strcmp" "$TARGET_FILE" | head -5
+          else
+            echo "Error: Could not locate futurerestore source file to patch!"
+            exit 1
+          fi
 
       - name: Download dependencies
         env:
