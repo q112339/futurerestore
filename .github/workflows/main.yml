@@ -297,7 +297,7 @@ jobs:
           export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
           # 使用官方文档指定的 Fork (Cryptiiiic/libipatcher)
           rm -rf libipatcher && git clone https://github.com/Cryptiiiic/libipatcher.git
-          cd libipatcher && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
+          cd libipatcher && git submodule update --init --recursive && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
           git config user.email "ci@github.com" && git config user.name "CI"
           COUNT=$(git rev-list --count HEAD)
           if [ "$COUNT" -lt 61 ]; then
