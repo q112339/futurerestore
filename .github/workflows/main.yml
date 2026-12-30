@@ -130,7 +130,7 @@ jobs:
               if [ -f "$pc" ]; then
                 case "$repo" in
                   libplist) sed -i 's/^Version:.*/Version: 2.6.0/' "$pc" ;;
-                  libtatsu) sed -i 's/^Version:.*/Version: 1.0.3/' "$pc" ;;
+                  libtatsu) sed -i 's/^Version:.*/Version: 1.0.4/' "$pc" ;;
                   libimobiledevice-glue) sed -i 's/^Version:.*/Version: 1.3.0/' "$pc" ;;
                   libusbmuxd) sed -i 's/^Version:.*/Version: 2.0.2/' "$pc" ;;
                   libimobiledevice) sed -i 's/^Version:.*/Version: 1.4.0/' "$pc" ;;
