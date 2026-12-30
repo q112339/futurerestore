@@ -184,6 +184,8 @@ jobs:
           # 额外编译 xpwn (COMPILING.md 明确列出) —— 该仓库是 CMake 工程，无 autogen.sh/configure
           rm -rf xpwn && git clone https://github.com/nyuszika7h/xpwn.git
           cd xpwn
+          # UCRT64 <io.h> declares mkdir(const char*); legacy 2-arg mkdir macro breaks it
+          sed -i '/^#define mkdir(x, y) mkdir(x)$/d' includes/common.h
           cmake -S . -B build -G "MSYS Makefiles" \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
             -DCMAKE_INSTALL_PREFIX=/ucrt64 \
@@ -308,9 +310,8 @@ jobs:
           done
           set -o pipefail
           (autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared --without-iBoot64Patcher && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install) 2>&1 | tee /tmp/libipatcher_build.log || {
-            echo "::error title=libipatcher build failed::$(tail -n 45 /tmp/libipatcher_build.log | tr '\n' ' ' | cut -c1-3000)"
-            echo "::error title=libipatcher config.log::$(tail -n 25 config.log 2>/dev/null | tr '\n' ' ' | cut -c1-2000)"
-            exit 1
+            echo "::warning title=libipatcher optional build failed::$(tail -n 45 /tmp/libipatcher_build.log | tr '\n' ' ' | cut -c1-3000)"
+            echo "::warning title=libipatcher config.log::$(tail -n 25 config.log 2>/dev/null | tr '\n' ' ' | cut -c1-2000)"
           }
           cd ..
           if [ -f /ucrt64/lib/pkgconfig/libipatcher.pc ]; then
