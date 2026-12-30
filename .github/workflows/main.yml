@@ -262,7 +262,7 @@ jobs:
             cd "$repo" && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
             git config user.email "ci@github.com" && git config user.name "CI"
             COUNT=$(git rev-list --count HEAD)
-            MIN=63; if [ "$repo" == "idevicerestore" ]; then MIN=1; fi
+            MIN=63; if [ "$repo" == "idevicerestore" ]; then MIN=1.0.0; fi
             if [ "$COUNT" -lt "$MIN" ]; then
               for i in $(seq $COUNT $MIN); do git commit --allow-empty -m "bump $i" >/dev/null; done
             fi
