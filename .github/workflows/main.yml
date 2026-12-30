@@ -108,7 +108,7 @@ jobs:
           autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
           ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
           if [ -f /ucrt64/lib/pkgconfig/libjssy.pc ]; then
-            sed -i 's/^Version:.*/Version: 41/' /ucrt64/lib/pkgconfig/libjssy.pc
+            sed -i 's/^Version:.*/Version: 42/' /ucrt64/lib/pkgconfig/libjssy.pc
           fi
 
       # ============================================================
