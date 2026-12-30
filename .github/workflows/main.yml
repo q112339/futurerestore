@@ -329,6 +329,8 @@ jobs:
           (grep -rl "api.m1sta.xyz" . 2>/dev/null || true) | while read -r f; do
             [ -n "$f" ] && sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
           done
+          # macOS/BSD strtoul_l + LC_GLOBAL_LOCALE are unavailable on UCRT64
+          sed -i 's/strtoul_l(optarg, NULL, 16, LC_GLOBAL_LOCALE)/strtoul(optarg, NULL, 16)/g; s/strtoul_l(optarg, NULL, 10, LC_GLOBAL_LOCALE)/strtoul(optarg, NULL, 10)/g' futurerestore/main.cpp
 
       # ============================================================
       # 主工程编译
@@ -381,6 +383,16 @@ jobs:
             echo "::error title=main make install failed::$(tail -n 40 /tmp/main_install.log | tr '\n' ' ' | cut -c1-3000)"
             exit 1
           }
+
+      # ============================================================
+      # 集成 Odysseus Windows 工具：基带缝合 + 自制固件 + 三源自动切换下载
+      # ============================================================
+      - name: Bundle Odysseus Windows tools
+        run: |
+          set -x
+          curl -sL --retry 3 -o odysseus-win-tools.zip "https://github.com/q112339/futurerestore/releases/download/odysseus-win-tools/odysseus-win-tools.zip"
+          unzip -q -o odysseus-win-tools.zip -d "$BUILDROOT"
+          rm -f odysseus-win-tools.zip
 
       - uses: actions/upload-artifact@v4
         with:
