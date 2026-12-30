@@ -215,6 +215,10 @@ jobs:
           (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
             [ -n "$f" ] && sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
+          # 1Conan/tsschecker upstream main.c calls undefined tss_set_print_tss_* setters;
+          # the implementation uses global ints print_tss_request / print_tss_response instead.
+          sed -i 's/tss_set_print_tss_request(1)/print_tss_request = 1/g; s/tss_set_print_tss_response(1)/print_tss_response = 1/g' tsschecker/main.c
+          sed -i '/#include "all.h"/a extern int print_tss_request;\nextern int print_tss_response;' tsschecker/main.c
           autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
           ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
           for pc in /ucrt64/lib/pkgconfig/*tsschecker*.pc; do
