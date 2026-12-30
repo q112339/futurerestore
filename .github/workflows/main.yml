@@ -356,7 +356,6 @@ jobs:
 
           pkg-config --modversion libimobiledevice-1.0
 
-      # 新增步骤：编译安装 libjssy（满足 libfwkeyfetch 的 >= 41 要求）
       - name: Build and install libjssy
         run: |
           set -x
@@ -372,29 +371,29 @@ jobs:
           git config --global url."https://github.com/".insteadOf "git@github.com:"
           git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
 
-          rm -rf libjssy
-          if ! git clone https://github.com/tihmstar/libjssy.git; then
+          rm -rf jssy
+          if ! git clone https://github.com/tihmstar/jssy.git; then
             echo "Clone failed, downloading tarball fallback..."
-            rm -rf libjssy libjssy-master libjssy.tar.gz
-            wget -O libjssy.tar.gz https://github.com/tihmstar/libjssy/archive/refs/heads/master.tar.gz
-            tar -xzf libjssy.tar.gz
-            mv libjssy-master libjssy
-            rm -f libjssy.tar.gz
+            rm -rf jssy jssy-master jssy.tar.gz
+            wget -O jssy.tar.gz https://github.com/tihmstar/jssy/archive/refs/heads/master.tar.gz
+            tar -xzf jssy.tar.gz
+            mv jssy-master jssy
+            rm -f jssy.tar.gz
           fi
 
-          cd libjssy
+          cd jssy
           git config user.email "ci@github.com"
           git config user.name "CI"
 
           CURRENT_COUNT=$(git rev-list --count HEAD)
-          echo "Current libjssy commit count: $CURRENT_COUNT"
+          echo "Current jssy commit count: $CURRENT_COUNT"
           if [ "$CURRENT_COUNT" -lt 41 ]; then
             echo "Adding empty commits to reach version >= 41..."
             for i in $(seq $CURRENT_COUNT 41); do
               git commit --allow-empty -m "bump version to $i" >/dev/null
             done
           fi
-          echo "Final libjssy commit count: $(git rev-list --count HEAD)"
+          echo "Final jssy commit count: $(git rev-list --count HEAD)"
 
           git submodule update --init --recursive || {
             echo "submodule update failed, exit code: $?"
@@ -413,18 +412,18 @@ jobs:
           done
 
           autoreconf -fi || {
-            echo "libjssy autoreconf failed"
+            echo "jssy autoreconf failed"
             exit 1
           }
           automake --add-missing --copy 2>/dev/null || true
 
           ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "libjssy autogen.sh failed"
+            echo "jssy autogen.sh failed"
             exit 1
           }
 
           ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "libjssy configure failed, config.log tail:"
+            echo "jssy configure failed, config.log tail:"
             tail -n 80 config.log || true
             exit 1
           }
@@ -432,7 +431,7 @@ jobs:
           make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
             echo "parallel make failed, retrying single-threaded..."
             make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "libjssy make failed, config.log tail:"
+              echo "jssy make failed, config.log tail:"
               tail -n 80 config.log || true
               exit 1
             }
