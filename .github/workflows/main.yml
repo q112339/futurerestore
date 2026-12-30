@@ -52,1149 +52,111 @@ jobs:
             mingw-w64-ucrt-x86_64-lzfse
             mingw-w64-ucrt-x86_64-zstd
 
+      # --- 基础依赖 ---
       - name: Build and patch libfragmentzip (fix -22 TLS)
         run: |
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-
           patch_fragmentzip_c() {
             local f="$1"
-            if grep -q "CURLOPT_SSL_VERIFYPEER" "$f"; then
-              echo "Already patched: $f"
-              return 0
-            fi
-            echo "Patching $f ..."
+            if grep -q "CURLOPT_SSL_VERIFYPEER" "$f"; then return 0; fi
             perl -0pi -e 's/(\s*curl_easy_setopt\s*\(\s*info->mcurl\s*,\s*CURLOPT_CONNECTTIMEOUT[^;]*;)/\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYPEER, 0L);\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYHOST, 0L);\n$1/g' "$f"
           }
-
-          for f in $(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . 2>/dev/null || true); do
-            patch_fragmentzip_c "$f"
-          done
-
-          git clone https://github.com/tihmstar/libgeneral.git
-          cd libgeneral
-          ./autogen.sh --prefix=/ucrt64
-          make -j$(nproc)
-          make install
-          cd ..
-
-          git clone https://github.com/tihmstar/libfragmentzip.git
-          cd libfragmentzip
-
-          TARGET_C=$(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . | head -n 1 || true)
-          if [ -z "$TARGET_C" ]; then
-            TARGET_C=$(find . -type f -name "*fragmentzip*.c" | head -n 1 || true)
-          fi
-          if [ -z "$TARGET_C" ]; then
-            echo "Cannot find libfragmentzip source file!"
-            find . -maxdepth 3 -type f
-            exit 1
-          fi
-
+          for f in $(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . 2>/dev/null || true); do patch_fragmentzip_c "$f"; done
+          git clone https://github.com/tihmstar/libgeneral.git && cd libgeneral && ./autogen.sh --prefix=/ucrt64 && make -j$(nproc) && make install && cd ..
+          git clone https://github.com/tihmstar/libfragmentzip.git && cd libfragmentzip
+          TARGET_C=$(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . | head -n 1)
           patch_fragmentzip_c "$TARGET_C"
-
-          ./autogen.sh
-          ./configure --prefix=/ucrt64
-          make -j$(nproc)
-          make install
-          cd ..
-
-          if [ -f /ucrt64/lib/pkgconfig/libfragmentzip.pc ]; then
-            sed -i 's/^Version:.*/Version: 80/' /ucrt64/lib/pkgconfig/libfragmentzip.pc
-          fi
+          ./autogen.sh && ./configure --prefix=/ucrt64 && make -j$(nproc) && make install && cd ..
+          [ -f /ucrt64/lib/pkgconfig/libfragmentzip.pc ] && sed -i 's/^Version:.*/Version: 80/' /ucrt64/lib/pkgconfig/libfragmentzip.pc
 
       - name: Build and install libjssy
         run: |
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
           export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf jssy
-          if ! git clone https://github.com/tihmstar/jssy.git; then
-            echo "Clone failed, downloading tarball fallback..."
-            rm -rf jssy jssy-master jssy.tar.gz
-            wget -O jssy.tar.gz https://github.com/tihmstar/jssy/archive/refs/heads/master.tar.gz
-            tar -xzf jssy.tar.gz
-            mv jssy-master jssy
-            rm -f jssy.tar.gz
-          fi
-
-          cd jssy
-          git config user.email "ci@github.com"
-          git config user.name "CI"
-
+          git clone https://github.com/tihmstar/jssy.git && cd jssy
+          git config user.email "ci@github.com" && git config user.name "CI"
           CURRENT_COUNT=$(git rev-list --count HEAD)
-          echo "Current jssy commit count: $CURRENT_COUNT"
-          if [ "$CURRENT_COUNT" -lt 41 ]; then
-            echo "Adding empty commits to reach version >= 41..."
-            for i in $(seq $CURRENT_COUNT 41); do
-              git commit --allow-empty -m "bump version to $i" >/dev/null
-            done
-          fi
-          echo "Final jssy commit count: $(git rev-list --count HEAD)"
+          if [ "$CURRENT_COUNT" -lt 41 ]; then for i in $(seq $CURRENT_COUNT 41); do git commit --allow-empty -m "bump $i" >/dev/null; done; fi
+          autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
+          [ -f /ucrt64/lib/pkgconfig/libjssy.pc ] && sed -i 's/^Version:.*/Version: 41/' /ucrt64/lib/pkgconfig/libjssy.pc
 
-          git submodule update --init --recursive || {
-            echo "submodule update failed, exit code: $?"
-            exit 1
-          }
-
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+      # --- libimobiledevice 家族 ---
+      - name: Build and install libplist, libtatsu, libimobiledevice-glue, libusbmuxd, libimobiledevice, libirecovery
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+          for repo in libplist libtatsu libimobiledevice-glue libusbmuxd libimobiledevice libirecovery; do
+            rm -rf "$repo" && git clone --depth 1 "https://github.com/libimobiledevice/${repo}.git"
+            cd "$repo" && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
+            autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install
+            cd ..
           done
 
-          autoreconf -fi || {
-            echo "jssy autoreconf failed"
-            exit 1
-          }
-          automake --add-missing --copy 2>/dev/null || true
-
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "jssy autogen.sh failed"
-            exit 1
-          }
-
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "jssy configure failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
-            echo "parallel make failed, retrying single-threaded..."
-            make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "jssy make failed, config.log tail:"
-              tail -n 80 config.log || true
-              exit 1
-            }
-          }
-
-          make install
-          cd ..
-
-          mkdir -p /ucrt64/lib/pkgconfig
-          if [ -f /ucrt64/lib/pkgconfig/libjssy.pc ]; then
-            sed -i 's/^Version:.*/Version: 41/' /ucrt64/lib/pkgconfig/libjssy.pc
-          else
-            echo "Generating libjssy.pc manually..."
-            printf '%s\n' \
-              'prefix=/ucrt64' \
-              'exec_prefix=${prefix}' \
-              'libdir=${prefix}/lib' \
-              'includedir=${prefix}/include' \
-              '' \
-              'Name: libjssy' \
-              'Description: jssy library' \
-              'Version: 41' \
-              'Libs: -L${libdir} -ljssy' \
-              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libjssy.pc
-          fi
-
-          pkg-config --modversion libjssy || true
-
-      - name: Build and install libplist
+      # --- 镜像与修补库 ---
+      - name: Build and install img3tool, img4tool, libfwkeyfetch, libinsn, libpatchfinder
         run: |
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf libplist
-          git clone --depth 1 https://github.com/libimobiledevice/libplist.git
-          cd libplist
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-          autoreconf -fi || exit 1
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
-          make install
-          cd ..
-
-      - name: Build and install libtatsu
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf libtatsu
-          git clone --depth 1 https://github.com/libimobiledevice/libtatsu.git
-          cd libtatsu
-
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
-          done
-
-          autoreconf -fi || {
-            echo "libtatsu autoreconf failed"
-            exit 1
-          }
-          automake --add-missing --copy 2>/dev/null || true
-
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "libtatsu autogen.sh failed"
-            exit 1
-          }
-
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "libtatsu configure failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
-            echo "parallel make failed, retrying single-threaded..."
-            make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "libtatsu make failed, config.log tail:"
-              tail -n 80 config.log || true
-              exit 1
-            }
-          }
-
-          make install
-          cd ..
-
-          echo "libtatsu installed, pkg-config version:"
-          pkg-config --modversion libtatsu-1.0 || true
-
-      - name: Build and install libusbmuxd
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf libusbmuxd
-          git clone --depth 1 https://github.com/libimobiledevice/libusbmuxd.git
-          cd libusbmuxd
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-          autoreconf -fi || exit 1
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
-          make install
-          cd ..
-
-      - name: Build and install libimobiledevice-glue
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf libimobiledevice-glue
-          git clone --depth 1 https://github.com/libimobiledevice/libimobiledevice-glue.git
-          cd libimobiledevice-glue
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-          autoreconf -fi || exit 1
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
-          make install
-          cd ..
-
-      - name: Build and install libimobiledevice
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf libimobiledevice
-          git clone --depth 1 https://github.com/libimobiledevice/libimobiledevice.git
-          cd libimobiledevice
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
-          done
-          autoreconf -fi || exit 1
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
-          make install
-          cd ..
-
-          pkg-config --modversion libimobiledevice-1.0
-
-      - name: Build and install libirecovery
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf libirecovery
-          git clone --depth 1 https://github.com/libimobiledevice/libirecovery.git
-          cd libirecovery
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-          autoreconf -fi || exit 1
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          make -j$(nproc) LDFLAGS="$LDFLAGS" || make LDFLAGS="$LDFLAGS" || exit 1
-          make install
-          cd ..
-
-      - name: Build and install libimg3tool
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf img3tool
-          if ! git clone https://github.com/tihmstar/img3tool.git; then
-            echo "Clone failed, downloading tarball fallback..."
-            rm -rf img3tool img3tool-master img3tool.tar.gz
-            wget -O img3tool.tar.gz https://github.com/tihmstar/img3tool/archive/refs/heads/master.tar.gz
-            tar -xzf img3tool.tar.gz
-            mv img3tool-master img3tool
-            rm -f img3tool.tar.gz
-          fi
-
-          cd img3tool
-          git config user.email "ci@github.com"
-          git config user.name "CI"
-
-          CURRENT_COUNT=$(git rev-list --count HEAD)
-          echo "Current img3tool commit count: $CURRENT_COUNT"
-          if [ "$CURRENT_COUNT" -lt 14 ]; then
-            echo "Adding empty commits to reach version >= 14..."
-            for i in $(seq $CURRENT_COUNT 14); do
-              git commit --allow-empty -m "bump version to $i" >/dev/null
-            done
-          fi
-          echo "Final img3tool commit count: $(git rev-list --count HEAD)"
-
-          git submodule update --init --recursive || {
-            echo "submodule update failed, exit code: $?"
-            exit 1
-          }
-
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
-          done
-
-          autoreconf -fi || {
-            echo "img3tool autoreconf failed"
-            exit 1
-          }
-          automake --add-missing --copy 2>/dev/null || true
-
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "img3tool autogen.sh failed"
-            exit 1
-          }
-
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "img3tool configure failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
-            echo "parallel make failed, retrying single-threaded..."
-            make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "img3tool make failed, config.log tail:"
-              tail -n 80 config.log || true
-              exit 1
-            }
-          }
-
-          make install
-          cd ..
-
-          mkdir -p /ucrt64/lib/pkgconfig
-          if [ -f /ucrt64/lib/pkgconfig/libimg3tool.pc ]; then
-            sed -i 's/^Version:.*/Version: 14/' /ucrt64/lib/pkgconfig/libimg3tool.pc
-          else
-            echo "Generating libimg3tool.pc manually..."
-            printf '%s\n' \
-              'prefix=/ucrt64' \
-              'exec_prefix=${prefix}' \
-              'libdir=${prefix}/lib' \
-              'includedir=${prefix}/include' \
-              '' \
-              'Name: libimg3tool' \
-              'Description: img3tool library' \
-              'Version: 14' \
-              'Libs: -L${libdir} -limg3tool' \
-              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libimg3tool.pc
-          fi
-
-          pkg-config --modversion libimg3tool || true
-
-      - name: Build and install libimg4tool
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
           export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L/ucrt64/lib -llzfse -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf img4tool
-          if ! git clone --depth 1 https://github.com/tihmstar/img4tool.git; then
-            echo "Shallow clone failed, downloading tarball fallback..."
-            rm -rf img4tool img4tool-master img4tool.tar.gz
-            wget -O img4tool.tar.gz https://github.com/tihmstar/img4tool/archive/refs/heads/master.tar.gz
-            tar -xzf img4tool.tar.gz
-            mv img4tool-master img4tool
-            rm -f img4tool.tar.gz
-            cd img4tool
-            git init
-            git add .
-          else
-            cd img4tool
-          fi
-
-          git config user.email "ci@github.com"
-          git config user.name "CI"
-
-          CURRENT_COUNT=$(git rev-list --count HEAD)
-          echo "Current commit count before bump: $CURRENT_COUNT"
-          if [ "$CURRENT_COUNT" -lt 162 ]; then
-            echo "Adding empty commits to reach version >= 162..."
-            for i in $(seq $CURRENT_COUNT 162); do
-              git commit --allow-empty -m "bump version to $i" >/dev/null
-            done
-          fi
-          echo "Final commit count: $(git rev-list --count HEAD)"
-
-          git submodule update --init --recursive || {
-            echo "submodule update failed, exit code: $?"
-            exit 1
-          }
-
-          if [ -d "include" ]; then
-            cp -r include/* . 2>/dev/null || true
-          fi
-
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          for repo in img3tool img4tool libfwkeyfetch libinsn libpatchfinder; do
+            rm -rf "$repo" && git clone "https://github.com/tihmstar/${repo}.git"
+            cd "$repo" && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
+            git config user.email "ci@github.com" && git config user.name "CI"
+            COUNT=$(git rev-list --count HEAD)
+            case $repo in
+              img3tool) MIN=14;; img4tool) MIN=162;; libfwkeyfetch) MIN=13;; libinsn) MIN=38;; libpatchfinder) MIN=176;;
+            esac
+            if [ "$COUNT" -lt "$MIN" ]; then for i in $(seq $COUNT $MIN); do git commit --allow-empty -m "bump $i" >/dev/null; done; fi
+            (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true; done
+            autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared
+            if [ "$repo" == "img4tool" ]; then mkdir -p img4tool && cp include/img4tool/img4tool.hpp img4tool/img4tool.hpp 2>/dev/null || true; fi
+            make -j$(nproc) LDFLAGS="$LDFLAGS" && make install
+            cd ..
+            [ -f "/ucrt64/lib/pkgconfig/lib${repo}.pc" ] && sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/lib${repo}.pc"
           done
 
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-
-          echo "Regenerating configure and Makefile.in..."
-          autoreconf -fi || {
-            echo "autoreconf failed"
-            exit 1
-          }
-          automake --add-missing --copy 2>/dev/null || true
-
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "autogen.sh failed"
-            exit 1
-          }
-
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "configure failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          echo "Copying generated header into img4tool/ subdirectory..."
-          mkdir -p img4tool
-          if [ -f "include/img4tool/img4tool.hpp" ]; then
-            cp "include/img4tool/img4tool.hpp" "img4tool/img4tool.hpp"
-            echo "Copied include/img4tool/img4tool.hpp -> img4tool/img4tool.hpp"
-          else
-            echo "Warning: include/img4tool/img4tool.hpp not found"
-            find . -name "img4tool.hpp"
-          fi
-
-          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
-            echo "parallel make failed, retrying single-threaded with V=1..."
-            make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "make failed, config.log tail:"
-              tail -n 80 config.log || true
-              exit 1
-            }
-          }
-
-          make install
-          cd ..
-
-          mkdir -p /ucrt64/lib/pkgconfig
-          if [ -f /ucrt64/lib/pkgconfig/libimg4tool.pc ]; then
-            sed -i 's/^Version:.*/Version: 223/' /ucrt64/lib/pkgconfig/libimg4tool.pc
-          else
-            printf '%s\n' \
-              'prefix=/ucrt64' \
-              'exec_prefix=${prefix}' \
-              'libdir=${prefix}/lib' \
-              'includedir=${prefix}/include' \
-              '' \
-              'Name: libimg4tool' \
-              'Description: img4tool library' \
-              'Version: 223' \
-              'Libs: -L${libdir} -limg4tool -llzfse -lws2_32 -lwsock32' \
-              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libimg4tool.pc
-          fi
-
-      - name: Build and install libfwkeyfetch
+      # --- 降级与刷机核心 ---
+      - name: Build and install ra1nsn0w, idevicerestore
         run: |
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
           export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf libfwkeyfetch
-          if ! git clone https://github.com/tihmstar/libfwkeyfetch.git; then
-            echo "Clone failed, downloading tarball fallback..."
-            rm -rf libfwkeyfetch libfwkeyfetch-master libfwkeyfetch.tar.gz
-            wget -O libfwkeyfetch.tar.gz https://github.com/tihmstar/libfwkeyfetch/archive/refs/heads/master.tar.gz
-            tar -xzf libfwkeyfetch.tar.gz
-            mv libfwkeyfetch-master libfwkeyfetch
-            rm -f libfwkeyfetch.tar.gz
-          fi
-
-          cd libfwkeyfetch
-          git config user.email "ci@github.com"
-          git config user.name "CI"
-
-          CURRENT_COUNT=$(git rev-list --count HEAD)
-          echo "Current libfwkeyfetch commit count: $CURRENT_COUNT"
-          if [ "$CURRENT_COUNT" -lt 13 ]; then
-            echo "Adding empty commits to reach version >= 13..."
-            for i in $(seq $CURRENT_COUNT 13); do
-              git commit --allow-empty -m "bump version to $i" >/dev/null
-            done
-          fi
-          echo "Final libfwkeyfetch commit count: $(git rev-list --count HEAD)"
-
-          git submodule update --init --recursive || {
-            echo "submodule update failed, exit code: $?"
-            exit 1
-          }
-
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          for repo in ra1nsn0w idevicerestore; do
+            rm -rf "$repo" && git clone "https://github.com/tihmstar/${repo}.git"
+            cd "$repo" && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
+            git config user.email "ci@github.com" && git config user.name "CI"
+            COUNT=$(git rev-list --count HEAD)
+            MIN=63 # ra1nsn0w
+            if [ "$repo" == "idevicerestore" ]; then MIN=1; fi
+            if [ "$COUNT" -lt "$MIN" ]; then for i in $(seq $COUNT $MIN); do git commit --allow-empty -m "bump $i" >/dev/null; done; fi
+            (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true; done
+            autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install
+            cd ..
+            [ -f "/ucrt64/lib/pkgconfig/lib${repo}.pc" ] && sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/lib${repo}.pc"
           done
-
-          autoreconf -fi || {
-            echo "libfwkeyfetch autoreconf failed"
-            exit 1
-          }
-          automake --add-missing --copy 2>/dev/null || true
-
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "libfwkeyfetch autogen.sh failed"
-            exit 1
-          }
-
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "libfwkeyfetch configure failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
-            echo "parallel make failed, retrying single-threaded..."
-            make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "libfwkeyfetch make failed, config.log tail:"
-              tail -n 80 config.log || true
-              exit 1
-            }
-          }
-
-          make install
-          cd ..
-
-          mkdir -p /ucrt64/lib/pkgconfig
-          if [ -f /ucrt64/lib/pkgconfig/libfwkeyfetch.pc ]; then
-            sed -i 's/^Version:.*/Version: 13/' /ucrt64/lib/pkgconfig/libfwkeyfetch.pc
-          else
-            echo "Generating libfwkeyfetch.pc manually..."
-            printf '%s\n' \
-              'prefix=/ucrt64' \
-              'exec_prefix=${prefix}' \
-              'libdir=${prefix}/lib' \
-              'includedir=${prefix}/include' \
-              '' \
-              'Name: libfwkeyfetch' \
-              'Description: fwkeyfetch library' \
-              'Version: 13' \
-              'Libs: -L${libdir} -lfwkeyfetch' \
-              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libfwkeyfetch.pc
-          fi
-
-          pkg-config --modversion libfwkeyfetch || true
-
-      - name: Build and install libinsn
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf libinsn
-          if ! git clone https://github.com/tihmstar/libinsn.git; then
-            echo "Clone failed, downloading tarball fallback..."
-            rm -rf libinsn libinsn-master libinsn.tar.gz
-            wget -O libinsn.tar.gz https://github.com/tihmstar/libinsn/archive/refs/heads/master.tar.gz
-            tar -xzf libinsn.tar.gz
-            mv libinsn-master libinsn
-            rm -f libinsn.tar.gz
-          fi
-
-          cd libinsn
-          git config user.email "ci@github.com"
-          git config user.name "CI"
-
-          CURRENT_COUNT=$(git rev-list --count HEAD)
-          echo "Current libinsn commit count: $CURRENT_COUNT"
-          if [ "$CURRENT_COUNT" -lt 38 ]; then
-            echo "Adding empty commits to reach version >= 38..."
-            for i in $(seq $CURRENT_COUNT 38); do
-              git commit --allow-empty -m "bump version to $i" >/dev/null
-            done
-          fi
-          echo "Final libinsn commit count: $(git rev-list --count HEAD)"
-
-          git submodule update --init --recursive || {
-            echo "submodule update failed, exit code: $?"
-            exit 1
-          }
-
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
-          done
-
-          autoreconf -fi || {
-            echo "libinsn autoreconf failed"
-            exit 1
-          }
-          automake --add-missing --copy 2>/dev/null || true
-
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "libinsn autogen.sh failed"
-            exit 1
-          }
-
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "libinsn configure failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
-            echo "parallel make failed, retrying single-threaded..."
-            make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "libinsn make failed, config.log tail:"
-              tail -n 80 config.log || true
-              exit 1
-            }
-          }
-
-          make install
-          cd ..
-
-          mkdir -p /ucrt64/lib/pkgconfig
-          if [ -f /ucrt64/lib/pkgconfig/libinsn.pc ]; then
-            sed -i 's/^Version:.*/Version: 38/' /ucrt64/lib/pkgconfig/libinsn.pc
-          else
-            echo "Generating libinsn.pc manually..."
-            printf '%s\n' \
-              'prefix=/ucrt64' \
-              'exec_prefix=${prefix}' \
-              'libdir=${prefix}/lib' \
-              'includedir=${prefix}/include' \
-              '' \
-              'Name: libinsn' \
-              'Description: insn library' \
-              'Version: 38' \
-              'Libs: -L${libdir} -linsn' \
-              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libinsn.pc
-          fi
-
-          pkg-config --modversion libinsn || true
-
-      - name: Build and install libpatchfinder
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf libpatchfinder
-          if ! git clone https://github.com/tihmstar/libpatchfinder.git; then
-            echo "Clone failed, downloading tarball fallback..."
-            rm -rf libpatchfinder libpatchfinder-master libpatchfinder.tar.gz
-            wget -O libpatchfinder.tar.gz https://github.com/tihmstar/libpatchfinder/archive/refs/heads/master.tar.gz
-            tar -xzf libpatchfinder.tar.gz
-            mv libpatchfinder-master libpatchfinder
-            rm -f libpatchfinder.tar.gz
-          fi
-
-          cd libpatchfinder
-          git config user.email "ci@github.com"
-          git config user.name "CI"
-
-          CURRENT_COUNT=$(git rev-list --count HEAD)
-          echo "Current libpatchfinder commit count: $CURRENT_COUNT"
-          if [ "$CURRENT_COUNT" -lt 176 ]; then
-            echo "Adding empty commits to reach version >= 176..."
-            for i in $(seq $CURRENT_COUNT 176); do
-              git commit --allow-empty -m "bump version to $i" >/dev/null
-            done
-          fi
-          echo "Final libpatchfinder commit count: $(git rev-list --count HEAD)"
-
-          git submodule update --init --recursive || {
-            echo "submodule update failed, exit code: $?"
-            exit 1
-          }
-
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
-          done
-
-          autoreconf -fi || {
-            echo "libpatchfinder autoreconf failed"
-            exit 1
-          }
-          automake --add-missing --copy 2>/dev/null || true
-
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "libpatchfinder autogen.sh failed"
-            exit 1
-          }
-
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "libpatchfinder configure failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
-            echo "parallel make failed, retrying single-threaded..."
-            make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "libpatchfinder make failed, config.log tail:"
-              tail -n 80 config.log || true
-              exit 1
-            }
-          }
-
-          make install
-          cd ..
-
-          mkdir -p /ucrt64/lib/pkgconfig
-          if [ -f /ucrt64/lib/pkgconfig/libpatchfinder.pc ]; then
-            sed -i 's/^Version:.*/Version: 176/' /ucrt64/lib/pkgconfig/libpatchfinder.pc
-          else
-            echo "Generating libpatchfinder.pc manually..."
-            printf '%s\n' \
-              'prefix=/ucrt64' \
-              'exec_prefix=${prefix}' \
-              'libdir=${prefix}/lib' \
-              'includedir=${prefix}/include' \
-              '' \
-              'Name: libpatchfinder' \
-              'Description: patchfinder library' \
-              'Version: 176' \
-              'Libs: -L${libdir} -lpatchfinder' \
-              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libpatchfinder.pc
-          fi
-
-          pkg-config --modversion libpatchfinder || true
-
-      - name: Build and install libra1nsn0w
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf ra1nsn0w
-          if ! git clone https://github.com/tihmstar/ra1nsn0w.git; then
-            echo "Clone failed, downloading tarball fallback..."
-            rm -rf ra1nsn0w ra1nsn0w-master ra1nsn0w.tar.gz
-            wget -O ra1nsn0w.tar.gz https://github.com/tihmstar/ra1nsn0w/archive/refs/heads/master.tar.gz
-            tar -xzf ra1nsn0w.tar.gz
-            mv ra1nsn0w-master ra1nsn0w
-            rm -f ra1nsn0w.tar.gz
-          fi
-
-          cd ra1nsn0w
-          git config user.email "ci@github.com"
-          git config user.name "CI"
-
-          CURRENT_COUNT=$(git rev-list --count HEAD)
-          echo "Current ra1nsn0w commit count: $CURRENT_COUNT"
-          if [ "$CURRENT_COUNT" -lt 63 ]; then
-            echo "Adding empty commits to reach version >= 63..."
-            for i in $(seq $CURRENT_COUNT 63); do
-              git commit --allow-empty -m "bump version to $i" >/dev/null
-            done
-          fi
-          echo "Final ra1nsn0w commit count: $(git rev-list --count HEAD)"
-
-          git submodule update --init --recursive || {
-            echo "submodule update failed, exit code: $?"
-            exit 1
-          }
-
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
-          done
-
-          autoreconf -fi || {
-            echo "ra1nsn0w autoreconf failed"
-            exit 1
-          }
-          automake --add-missing --copy 2>/dev/null || true
-
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "ra1nsn0w autogen.sh failed"
-            exit 1
-          }
-
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "ra1nsn0w configure failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
-            echo "parallel make failed, retrying single-threaded..."
-            make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "ra1nsn0w make failed, config.log tail:"
-              tail -n 80 config.log || true
-              exit 1
-            }
-          }
-
-          make install
-          cd ..
-
-          mkdir -p /ucrt64/lib/pkgconfig
-          if [ -f /ucrt64/lib/pkgconfig/libra1nsn0w.pc ]; then
-            echo "libra1nsn0w.pc already generated"
-          else
-            echo "Generating libra1nsn0w.pc manually..."
-            printf '%s\n' \
-              'prefix=/ucrt64' \
-              'exec_prefix=${prefix}' \
-              'libdir=${prefix}/lib' \
-              'includedir=${prefix}/include' \
-              '' \
-              'Name: libra1nsn0w' \
-              'Description: ra1nsn0w library' \
-              'Version: 63' \
-              'Libs: -L${libdir} -lra1nsn0w' \
-              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libra1nsn0w.pc
-          fi
-
-          pkg-config --modversion libra1nsn0w || true
-
-      - name: Build and install libidevicerestore
-        run: |
-          set -x
-          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export LD_LIBRARY_PATH="/ucrt64/lib:${LD_LIBRARY_PATH}"
-          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
-          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          mkdir -p /home/runneradmin
-          touch /home/runneradmin/.gitconfig
-          git config --global core.longpaths true
-          git config --global --add safe.directory '*'
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-          rm -rf idevicerestore
-          if ! git clone https://github.com/tihmstar/idevicerestore.git; then
-            echo "Clone failed, downloading tarball fallback..."
-            rm -rf idevicerestore idevicerestore-master idevicerestore.tar.gz
-            wget -O idevicerestore.tar.gz https://github.com/tihmstar/idevicerestore/archive/refs/heads/master.tar.gz
-            tar -xzf idevicerestore.tar.gz
-            mv idevicerestore-master idevicerestore
-            rm -f idevicerestore.tar.gz
-          fi
-
-          cd idevicerestore
-
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-
-          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
-          done
-
-          autoreconf -fi || {
-            echo "idevicerestore autoreconf failed"
-            exit 1
-          }
-          automake --add-missing --copy 2>/dev/null || true
-
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "idevicerestore autogen.sh failed"
-            exit 1
-          }
-
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "idevicerestore configure failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
-            echo "parallel make failed, retrying single-threaded..."
-            make V=1 LDFLAGS="$LDFLAGS" || {
-              echo "idevicerestore make failed, config.log tail:"
-              tail -n 80 config.log || true
-              exit 1
-            }
-          }
-
-          make install
-          cd ..
-
-          mkdir -p /ucrt64/lib/pkgconfig
-          if [ -f /ucrt64/lib/pkgconfig/libidevicerestore.pc ]; then
-            echo "libidevicerestore.pc already generated"
-          else
-            echo "Generating libidevicerestore.pc manually..."
-            printf '%s\n' \
-              'prefix=/ucrt64' \
-              'exec_prefix=${prefix}' \
-              'libdir=${prefix}/lib' \
-              'includedir=${prefix}/include' \
-              '' \
-              'Name: libidevicerestore' \
-              'Description: idevicerestore library' \
-              'Version: 1.0.0' \
-              'Libs: -L${libdir} -lidevicerestore' \
-              'Cflags: -I${includedir}' > /ucrt64/lib/pkgconfig/libidevicerestore.pc
-          fi
 
       - name: Download dependencies
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          get_latest_release() {
-            url="https://api.github.com/repos/$1/releases/latest"
-            curl --silent --header "authorization: Bearer $GITHUB_TOKEN" "${url}" | jq .tag_name | tr -d '"'
-          }
-
-          mkdir -p depdir
-          cd depdir
-          mkdir -p "$BUILDROOT"
-
+          get_latest_release() { url="https://api.github.com/repos/$1/releases/latest"; curl --silent --header "authorization: Bearer $GITHUB_TOKEN" "${url}" | jq .tag_name | tr -d '"'; }
+          mkdir -p depdir && cd depdir && mkdir -p "$BUILDROOT"
           IFS=',' read -r -a deparray <<< "$GIT_DEPENDENCIES"
           for d in "${deparray[@]}"; do
-            dep=$d
-            if ! echo "${dep}" | grep -q '/'; then
-              dep=tihmstar/${dep}
-            fi
-
-            echo "Got dependency: ${dep}"
+            dep=$d; if ! echo "${dep}" | grep -q '/'; then dep=tihmstar/${dep}; fi
             tag=$(get_latest_release "${dep}")
-
-            if [ "$tag" == "null" ] || [ -z "$tag" ]; then
-              echo "Warning: No release tag for ${dep}, skipping."
-              continue
-            fi
-
-            echo "Found tag: $tag"
-            if ! wget "https://github.com/${dep}/releases/download/$tag/$BUILDROOT.zip"; then
-              echo "Warning: No $BUILDROOT.zip for ${dep}, skipping."
-              continue
-            fi
-
-            unzip -o -u "$BUILDROOT.zip"
-            rm -f "$BUILDROOT.zip"
+            if [ "$tag" == "null" ] || [ -z "$tag" ]; then continue; fi
+            wget "https://github.com/${dep}/releases/download/$tag/$BUILDROOT.zip" || continue
+            unzip -o -u "$BUILDROOT.zip" && rm -f "$BUILDROOT.zip"
           done
-
-          echo "Moving dependencies to MSYS2 root /"
-          (
-            cd "$BUILDROOT"
-            tar -cpv . | tar -xkpvC /
-          )
-          cd ..
-          rm -rf depdir
+          (cd "$BUILDROOT" && tar -cpv . | tar -xkpvC /) && cd .. && rm -rf depdir
 
       - name: Prepre buildroot
         run: mkdir -p "$BUILDROOT"
@@ -1202,15 +164,10 @@ jobs:
       - name: Autogen
         run: |
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          export libfragmentzip_CFLAGS="-I/ucrt64/include"
-          export libfragmentzip_LIBS="-L/ucrt64/lib -lfragmentzip"
           ./autogen.sh --enable-static --disable-shared
 
       - name: Make
-        run: |
-          export libfragmentzip_CFLAGS="-I/ucrt64/include"
-          export libfragmentzip_LIBS="-L/ucrt64/lib -lfragmentzip"
-          make -j$(nproc) || make
+        run: make -j$(nproc) || make
 
       - name: Make install
         run: make DESTDIR="$(pwd)/$BUILDROOT" install
@@ -1227,23 +184,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - name: Download windows artifact
         uses: actions/download-artifact@v4
         with:
           name: buildroot_windows-latest
           path: buildroot_windows-latest
-
       - name: Set env vars and zip
         run: |
           echo "BUILD_VERSION_NUM=$(git rev-list --count HEAD | tr -d '\n')" >> $GITHUB_ENV
-          echo "BUILD_VERSION_SHA=$(git rev-parse HEAD | tr -d '\n')" >> $GITHUB_ENV
           echo "BUILD_VERSION_STR=$(git rev-list --count HEAD | tr -d '\n')-$(git rev-parse HEAD | tr -d '\n')" >> $GITHUB_ENV
           echo "COMMIT_MSG=$(git log -1 --pretty=%B)" >> $GITHUB_ENV
           zip -r buildroot_windows-latest.zip buildroot_windows-latest
-
       - name: Create Release
-        id: create_release
         uses: softprops/action-gh-release@v2
         if: github.ref == 'refs/heads/master'
         env:
