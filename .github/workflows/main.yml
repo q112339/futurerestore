@@ -254,10 +254,19 @@ jobs:
             (grep -rl "api.m1sta.xyz" . 2>/dev/null || true) | while read -r f; do
               [ -n "$f" ] && sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
             done
-            autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
-            ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
+            set -o pipefail
+            (autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install) 2>&1 | tee "/tmp/${repo}_build.log" || {
+              echo "::error title=${repo} build failed::$(tail -n 45 "/tmp/${repo}_build.log" | tr '\n' ' ' | cut -c1-3000)"
+              echo "::error title=${repo} config.log::$(tail -n 25 config.log 2>/dev/null | tr '\n' ' ' | cut -c1-2000)"
+              exit 1
+            }
+            cd ..
             PC_BASE="$repo"; case "$repo" in lib*) PC_BASE="$repo" ;; *) PC_BASE="lib${repo}" ;; esac
-            [ -f "/ucrt64/lib/pkgconfig/${PC_BASE}.pc" ] && sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/${PC_BASE}.pc"
+            if [ -f "/ucrt64/lib/pkgconfig/${PC_BASE}.pc" ]; then
+              sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/${PC_BASE}.pc"
+            else
+              echo "::warning title=${repo} pc missing::/ucrt64/lib/pkgconfig/${PC_BASE}.pc not found"
+            fi
           done
 
       # ============================================================
