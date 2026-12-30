@@ -219,11 +219,27 @@ jobs:
           # the implementation uses global ints print_tss_request / print_tss_response instead.
           sed -i 's/tss_set_print_tss_request(1)/print_tss_request = 1/g; s/tss_set_print_tss_response(1)/print_tss_response = 1/g' tsschecker/main.c
           sed -i '/#include "all.h"/a extern int print_tss_request;\nextern int print_tss_response;' tsschecker/main.c
-          autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
+          set -o pipefail
+          (autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install) 2>&1 | tee /tmp/tsschecker_build.log || {
+            echo "::error title=tsschecker build failed::$(tail -n 40 /tmp/tsschecker_build.log | tr '\n' ' ' | cut -c1-3000)"
+            echo "::error title=tsschecker config.log::$(tail -n 30 config.log 2>/dev/null | tr '\n' ' ' | cut -c1-2000)"
+            exit 1
+          }
+          cd ..
           # 1Conan/tsschecker does not install a pkg-config file, but ra1nsn0w requires
           # libtsschecker >= 346; also avoid a failing glob test as the last step command.
-          printf 'prefix=/ucrt64\nexec_prefix=${prefix}\nlibdir=${prefix}/lib\nincludedir=${prefix}/include\n\nName: libtsschecker\nDescription: tsschecker version metadata\nVersion: 346\nLibs: -L${libdir}\nCflags: -I${includedir}\n' > /ucrt64/lib/pkgconfig/libtsschecker.pc
+          cat > /ucrt64/lib/pkgconfig/libtsschecker.pc << 'EOF'
+prefix=/ucrt64
+exec_prefix=${prefix}
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: libtsschecker
+Description: tsschecker version metadata
+Version: 346
+Libs: -L${libdir}
+Cflags: -I${includedir}
+EOF
 
       # ============================================================
       # 第5层：ra1nsn0w, idevicerestore (子模块)
