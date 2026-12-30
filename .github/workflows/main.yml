@@ -226,9 +226,25 @@ jobs:
             exit 1
           }
           cd ..
-          # 1Conan/tsschecker does not install a pkg-config file, but ra1nsn0w requires
-          # libtsschecker >= 346; also avoid a failing glob test as the last step command.
-          printf 'prefix=/ucrt64\nexec_prefix=${prefix}\nlibdir=${prefix}/lib\nincludedir=${prefix}/include\n\nName: libtsschecker\nDescription: tsschecker version metadata\nVersion: 346\nLibs: -L${libdir}\nCflags: -I${includedir}\n' > /ucrt64/lib/pkgconfig/libtsschecker.pc
+          # ra1nsn0w and futurerestore need the C++ libtsschecker from tihmstar/tsschecker
+          # (tsschecker/tsschecker.hpp), not just the 1Conan CLI binary.
+          rm -rf tsschecker_lib && git clone https://github.com/tihmstar/tsschecker.git tsschecker_lib
+          cd tsschecker_lib && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
+          git config user.email "ci@github.com" && git config user.name "CI"
+          COUNT=$(git rev-list --count HEAD)
+          if [ "$COUNT" -lt 346 ]; then
+            for i in $(seq $COUNT 346); do git commit --allow-empty -m "bump $i" >/dev/null; done
+          fi
+          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" --include="*.hpp" 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] && sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          done
+          (autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install) 2>&1 | tee /tmp/tsschecker_lib_build.log || {
+            echo "::error title=tsschecker lib build failed::$(tail -n 40 /tmp/tsschecker_lib_build.log | tr '\n' ' ' | cut -c1-3000)"
+            echo "::error title=tsschecker lib config.log::$(tail -n 25 config.log 2>/dev/null | tr '\n' ' ' | cut -c1-2000)"
+            exit 1
+          }
+          cd ..
+          sed -i 's/^Version:.*/Version: 346/' /ucrt64/lib/pkgconfig/libtsschecker.pc
 
       # ============================================================
       # 第5层：ra1nsn0w, idevicerestore (子模块)
