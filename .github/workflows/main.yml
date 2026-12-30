@@ -228,18 +228,7 @@ jobs:
           cd ..
           # 1Conan/tsschecker does not install a pkg-config file, but ra1nsn0w requires
           # libtsschecker >= 346; also avoid a failing glob test as the last step command.
-          cat > /ucrt64/lib/pkgconfig/libtsschecker.pc << 'EOF'
-prefix=/ucrt64
-exec_prefix=${prefix}
-libdir=${prefix}/lib
-includedir=${prefix}/include
-
-Name: libtsschecker
-Description: tsschecker version metadata
-Version: 346
-Libs: -L${libdir}
-Cflags: -I${includedir}
-EOF
+          printf 'prefix=/ucrt64\nexec_prefix=${prefix}\nlibdir=${prefix}/lib\nincludedir=${prefix}/include\n\nName: libtsschecker\nDescription: tsschecker version metadata\nVersion: 346\nLibs: -L${libdir}\nCflags: -I${includedir}\n' > /ucrt64/lib/pkgconfig/libtsschecker.pc
 
       # ============================================================
       # 第5层：ra1nsn0w, idevicerestore (子模块)
