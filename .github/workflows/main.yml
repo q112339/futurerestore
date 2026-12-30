@@ -376,7 +376,11 @@ jobs:
           export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
           # 优先全静态链接：生成的 futurerestore.exe 不依赖任何 MSYS2 DLL，可单独拷走运行
-          STATIC_LIBS="$(pkg-config --static --libs libcurl libzip libssl libcrypto libz libfragmentzip libgeneral 2>/dev/null | tr '\n' ' ')"
+          STATIC_LIBS=""
+          for pkg in libcurl libzip libssl libcrypto zlib libfragmentzip libgeneral; do
+            STATIC_LIBS="$STATIC_LIBS $(pkg-config --static --libs $pkg 2>/dev/null || true)"
+          done
+          STATIC_LIBS=$(echo $STATIC_LIBS)
           echo "static pkg-config libs: ${STATIC_LIBS}"
           if make -j$(nproc) LDFLAGS="$LDFLAGS -static" LIBS="$STATIC_LIBS -lws2_32 -lwsock32" > /tmp/main_make_static.log 2>&1 || make LDFLAGS="$LDFLAGS -static" LIBS="$STATIC_LIBS -lws2_32 -lwsock32" >> /tmp/main_make_static.log 2>&1; then
             echo "FR_STATIC=1" >> $GITHUB_ENV
