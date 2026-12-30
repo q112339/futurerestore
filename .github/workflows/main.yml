@@ -53,6 +53,7 @@ jobs:
             mingw-w64-ucrt-x86_64-lzfse
             mingw-w64-ucrt-x86_64-zstd
 
+      # 提供 Mach-O 头文件给 libpatchfinder
       - name: Provide Apple Mach-O headers for Windows build
         run: |
           set -x
@@ -61,6 +62,7 @@ jobs:
           curl -L -o /ucrt64/include/mach-o/nlist.h https://raw.githubusercontent.com/apple-oss-distributions/cctools/main/include/mach-o/nlist.h
           curl -L -o /ucrt64/include/mach-o/fat.h https://raw.githubusercontent.com/apple-oss-distributions/cctools/main/include/mach-o/fat.h
 
+      # 基础库 + -22 TLS 修复
       - name: Build and patch libfragmentzip (fix -22 TLS)
         run: |
           set -x
@@ -70,11 +72,15 @@ jobs:
             if grep -q "CURLOPT_SSL_VERIFYPEER" "$f"; then return 0; fi
             perl -0pi -e 's/(\s*curl_easy_setopt\s*\(\s*info->mcurl\s*,\s*CURLOPT_CONNECTTIMEOUT[^;]*;)/\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYPEER, 0L);\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYHOST, 0L);\n$1/g' "$f"
           }
-          for f in $(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . 2>/dev/null || true); do patch_fragmentzip_c "$f"; done
+          for f in $(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . 2>/dev/null || true); do
+            patch_fragmentzip_c "$f"
+          done
           git clone https://github.com/tihmstar/libgeneral.git && cd libgeneral && ./autogen.sh --prefix=/ucrt64 && make -j$(nproc) && make install && cd ..
           git clone https://github.com/tihmstar/libfragmentzip.git && cd libfragmentzip
-          TARGET_C=$(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . | head -n 1)
-          patch_fragmentzip_c "$TARGET_C"
+          TARGET_C=$(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . | head -n 1 || true)
+          if [ -n "$TARGET_C" ]; then
+            patch_fragmentzip_c "$TARGET_C"
+          fi
           ./autogen.sh && ./configure --prefix=/ucrt64 && make -j$(nproc) && make install && cd ..
           if [ -f /ucrt64/lib/pkgconfig/libfragmentzip.pc ]; then
             sed -i 's/^Version:.*/Version: 80/' /ucrt64/lib/pkgconfig/libfragmentzip.pc
@@ -99,6 +105,7 @@ jobs:
             sed -i 's/^Version:.*/Version: 41/' /ucrt64/lib/pkgconfig/libjssy.pc
           fi
 
+      # libimobiledevice 家族
       - name: Build and install libplist, libtatsu, libimobiledevice-glue, libusbmuxd, libimobiledevice, libirecovery
         run: |
           set -x
@@ -126,6 +133,7 @@ jobs:
             done
           done
 
+      # 镜像与修补库
       - name: Build and install img3tool, img4tool, libfwkeyfetch, libinsn, libpatchfinder
         run: |
           set -x
@@ -152,8 +160,9 @@ jobs:
               [ -n "$f" ] || continue
               sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
             done
+            # 关键修复：给 grep 加 || true，避免没有匹配时让整个步骤失败
             if [ "$repo" == "libfwkeyfetch" ]; then
-              grep -rl "api.m1sta.xyz" . 2>/dev/null | while read -r f; do
+              (grep -rl "api.m1sta.xyz" . 2>/dev/null || true) | while read -r f; do
                 [ -n "$f" ] || continue
                 sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
               done
@@ -198,7 +207,7 @@ jobs:
               [ -n "$f" ] || continue
               sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
             done
-            grep -rl "api.m1sta.xyz" . 2>/dev/null | while read -r f; do
+            (grep -rl "api.m1sta.xyz" . 2>/dev/null || true) | while read -r f; do
               [ -n "$f" ] || continue
               sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
             done
@@ -221,7 +230,7 @@ jobs:
       - name: Patch futurerestore / submodules key API host
         run: |
           set -x
-          grep -rl "api.m1sta.xyz" . 2>/dev/null | while read -r f; do
+          (grep -rl "api.m1sta.xyz" . 2>/dev/null || true) | while read -r f; do
             [ -n "$f" ] || continue
             sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
           done
