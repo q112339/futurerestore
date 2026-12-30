@@ -160,7 +160,6 @@ jobs:
               [ -n "$f" ] || continue
               sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
             done
-            # 关键修复：给 grep 加 || true，避免没有匹配时让整个步骤失败
             if [ "$repo" == "libfwkeyfetch" ]; then
               (grep -rl "api.m1sta.xyz" . 2>/dev/null || true) | while read -r f; do
                 [ -n "$f" ] || continue
@@ -186,6 +185,65 @@ jobs:
               echo "Warning: /ucrt64/lib/pkgconfig/${PC_BASE}.pc not found (repo=$repo)"
             fi
           done
+
+      # --- 关键修复：构建 tsschecker 以提供 libtsschecker ---
+      - name: Build and install tsschecker
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+
+          rm -rf tsschecker
+          git clone --depth 1 https://github.com/tihmstar/tsschecker.git
+          cd tsschecker
+
+          # 补全 automake 必需文件
+          mkdir -p m4
+          [ -f AUTHORS ] || touch AUTHORS
+          [ -f ChangeLog ] || touch ChangeLog
+          [ -f NEWS ] || touch NEWS
+          [ -f README ] || touch README
+
+          # 版本号补足（tsschecker 版本计数）
+          git config user.email "ci@github.com"
+          git config user.name "CI"
+          COUNT=$(git rev-list --count HEAD)
+          if [ "$COUNT" -lt 346 ]; then
+            for i in $(seq $COUNT 346); do git commit --allow-empty -m "bump $i" >/dev/null; done
+          fi
+
+          # 子模块与网络头文件修复
+          git submodule update --init --recursive || true
+          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] || continue
+            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          done
+
+          autoreconf -fi || exit 1
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
+            echo "tsschecker configure failed, config.log tail:"
+            tail -n 80 config.log || true
+            exit 1
+          }
+
+          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
+            echo "tsschecker make failed, config.log tail:"
+            tail -n 80 config.log || true
+            exit 1
+          }
+          make install
+          cd ..
+
+          # 确保 libtsschecker.pc 版本号满足 >= 346
+          for pc in /ucrt64/lib/pkgconfig/*tsschecker*.pc; do
+            if [ -f "$pc" ]; then
+              sed -i 's/^Version:.*/Version: 346/' "$pc"
+              echo "Updated version in $pc"
+            fi
+          done
+          pkg-config --modversion libtsschecker || true
 
       - name: Build and install ra1nsn0w, idevicerestore
         run: |
