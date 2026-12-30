@@ -8,6 +8,7 @@ jobs:
 
     env:
       BUILDROOT: "buildroot_windows-latest"
+      # 注意：这些子模块会通过 --recursive 自动克隆，无需在此重复列出
       GIT_DEPENDENCIES: idevicerestore,img1tool,img3tool,img4tool,jssy,libfwkeyfetch,libgeneral,libimobiledevice,libimobiledevice-glue,libirecovery,libinsn,libpatchfinder,libplist,libtatsu,libusbmuxd,ra1nsn0w,tsschecker
 
     defaults:
@@ -54,7 +55,7 @@ jobs:
             mingw-w64-ucrt-x86_64-zstd
 
       # 提供 Mach-O 头文件给 libpatchfinder
-      - name: Provide Apple Mach-O headers for Windows build
+      - name: Provide Apple Mach-O headers
         run: |
           set -x
           mkdir -p /ucrt64/include/mach-o
@@ -62,8 +63,17 @@ jobs:
           curl -L -o /ucrt64/include/mach-o/nlist.h https://raw.githubusercontent.com/apple-oss-distributions/cctools/main/include/mach-o/nlist.h
           curl -L -o /ucrt64/include/mach-o/fat.h https://raw.githubusercontent.com/apple-oss-distributions/cctools/main/include/mach-o/fat.h
 
-      # 基础库 + -22 TLS 修复
-      - name: Build and patch libfragmentzip (fix -22 TLS)
+      # ============================================================
+      # 第1层：基础依赖库 (libgeneral, libfragmentzip, jssy)
+      # ============================================================
+      - name: Build libgeneral
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          rm -rf libgeneral && git clone https://github.com/tihmstar/libgeneral.git
+          cd libgeneral && ./autogen.sh --prefix=/ucrt64 && make -j$(nproc) && make install && cd ..
+
+      - name: Build libfragmentzip (with -22 TLS fix)
         run: |
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
@@ -72,41 +82,38 @@ jobs:
             if grep -q "CURLOPT_SSL_VERIFYPEER" "$f"; then return 0; fi
             perl -0pi -e 's/(\s*curl_easy_setopt\s*\(\s*info->mcurl\s*,\s*CURLOPT_CONNECTTIMEOUT[^;]*;)/\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYPEER, 0L);\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYHOST, 0L);\n$1/g' "$f"
           }
-          for f in $(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . 2>/dev/null || true); do
-            patch_fragmentzip_c "$f"
-          done
-          git clone https://github.com/tihmstar/libgeneral.git && cd libgeneral && ./autogen.sh --prefix=/ucrt64 && make -j$(nproc) && make install && cd ..
-          git clone https://github.com/tihmstar/libfragmentzip.git && cd libfragmentzip
+          rm -rf libfragmentzip && git clone https://github.com/tihmstar/libfragmentzip.git
+          cd libfragmentzip
           TARGET_C=$(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . | head -n 1 || true)
-          if [ -n "$TARGET_C" ]; then
-            patch_fragmentzip_c "$TARGET_C"
-          fi
-          ./autogen.sh && ./configure --prefix=/ucrt64 && make -j$(nproc) && make install && cd ..
+          if [ -n "$TARGET_C" ]; then patch_fragmentzip_c "$TARGET_C"; fi
+          ./autogen.sh --prefix=/ucrt64 && ./configure --prefix=/ucrt64 && make -j$(nproc) && make install
+          cd ..
           if [ -f /ucrt64/lib/pkgconfig/libfragmentzip.pc ]; then
             sed -i 's/^Version:.*/Version: 80/' /ucrt64/lib/pkgconfig/libfragmentzip.pc
           fi
 
-      - name: Build and install libjssy
+      - name: Build jssy
         run: |
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
           export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-          git clone https://github.com/tihmstar/jssy.git && cd jssy
+          rm -rf jssy && git clone https://github.com/tihmstar/jssy.git && cd jssy
           git config user.email "ci@github.com" && git config user.name "CI"
-          CURRENT_COUNT=$(git rev-list --count HEAD)
-          if [ "$CURRENT_COUNT" -lt 41 ]; then
-            for i in $(seq $CURRENT_COUNT 41); do git commit --allow-empty -m "bump $i" >/dev/null; done
+          COUNT=$(git rev-list --count HEAD)
+          if [ "$COUNT" -lt 41 ]; then
+            for i in $(seq $COUNT 41); do git commit --allow-empty -m "bump $i" >/dev/null; done
           fi
           autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared
-          make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
           if [ -f /ucrt64/lib/pkgconfig/libjssy.pc ]; then
             sed -i 's/^Version:.*/Version: 41/' /ucrt64/lib/pkgconfig/libjssy.pc
           fi
 
-      # libimobiledevice 家族
-      - name: Build and install libplist, libtatsu, libimobiledevice-glue, libusbmuxd, libimobiledevice, libirecovery
+      # ============================================================
+      # 第2层：libimobiledevice 家族
+      # ============================================================
+      - name: Build libimobiledevice family
         run: |
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
@@ -116,8 +123,7 @@ jobs:
             rm -rf "$repo" && git clone --depth 1 "https://github.com/libimobiledevice/${repo}.git"
             cd "$repo" && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
             autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
-            ./configure --prefix=/ucrt64 --enable-static --disable-shared
-            make -j$(nproc) LDFLAGS="$LDFLAGS" && make install
+            ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install
             cd ..
             for pc in /ucrt64/lib/pkgconfig/*${repo}*.pc; do
               if [ -f "$pc" ]; then
@@ -133,8 +139,10 @@ jobs:
             done
           done
 
-      # 镜像与修补库
-      - name: Build and install img3tool, img4tool, libfwkeyfetch, libinsn, libpatchfinder
+      # ============================================================
+      # 第3层：镜像/加密/修补库 (img3tool, img4tool, libfwkeyfetch, libinsn, libpatchfinder, xpwn)
+      # ============================================================
+      - name: Build image/crypto/patch libraries
         run: |
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
@@ -147,105 +155,69 @@ jobs:
             git config user.email "ci@github.com" && git config user.name "CI"
             COUNT=$(git rev-list --count HEAD)
             case $repo in
-              img3tool) MIN=14 ;;
-              img4tool) MIN=223 ;;
-              libfwkeyfetch) MIN=13 ;;
-              libinsn) MIN=67 ;;
-              libpatchfinder) MIN=176 ;;
+              img3tool) MIN=14 ;; img4tool) MIN=223 ;; libfwkeyfetch) MIN=13 ;;
+              libinsn) MIN=67 ;; libpatchfinder) MIN=176 ;;
             esac
             if [ "$COUNT" -lt "$MIN" ]; then
               for i in $(seq $COUNT $MIN); do git commit --allow-empty -m "bump $i" >/dev/null; done
             fi
             (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-              [ -n "$f" ] || continue
-              sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+              [ -n "$f" ] && sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
             done
+            # 密钥 API 重定向
             if [ "$repo" == "libfwkeyfetch" ]; then
               (grep -rl "api.m1sta.xyz" . 2>/dev/null || true) | while read -r f; do
-                [ -n "$f" ] || continue
-                sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
+                [ -n "$f" ] && sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
               done
             fi
             autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
             ./configure --prefix=/ucrt64 --enable-static --disable-shared
             if [ "$repo" == "img4tool" ]; then
-              mkdir -p img4tool
-              cp include/img4tool/img4tool.hpp img4tool/img4tool.hpp 2>/dev/null || true
+              mkdir -p img4tool && cp include/img4tool/img4tool.hpp img4tool/img4tool.hpp 2>/dev/null || true
             fi
-            make -j$(nproc) LDFLAGS="$LDFLAGS" && make install
-            cd ..
-            PC_BASE="$repo"
-            case "$repo" in
-              lib*) PC_BASE="$repo" ;;
-              *) PC_BASE="lib${repo}" ;;
-            esac
-            if [ -f "/ucrt64/lib/pkgconfig/${PC_BASE}.pc" ]; then
-              sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/${PC_BASE}.pc"
-            else
-              echo "Warning: /ucrt64/lib/pkgconfig/${PC_BASE}.pc not found (repo=$repo)"
-            fi
+            make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
+            PC_BASE="$repo"; case "$repo" in lib*) PC_BASE="$repo" ;; *) PC_BASE="lib${repo}" ;; esac
+            [ -f "/ucrt64/lib/pkgconfig/${PC_BASE}.pc" ] && sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/${PC_BASE}.pc"
           done
 
-      # --- 关键修复：构建 tsschecker 以提供 libtsschecker ---
-      - name: Build and install tsschecker
+          # 额外编译 xpwn (COMPILING.md 明确列出)
+          rm -rf xpwn && git clone https://github.com/nyuszika7h/xpwn.git
+          cd xpwn && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
+          autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
+
+      # ============================================================
+      # 第4层：tsschecker (COMPILING.md 子模块，使用正确 Fork)
+      # ============================================================
+      - name: Build tsschecker
         run: |
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
           export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-
-          rm -rf tsschecker
-          git clone --depth 1 https://github.com/tihmstar/tsschecker.git
+          # 使用官方文档指定的 Fork (1Conan/tsschecker)
+          rm -rf tsschecker && git clone https://github.com/1Conan/tsschecker.git
           cd tsschecker
-
-          # 补全 automake 必需文件
-          mkdir -p m4
-          [ -f AUTHORS ] || touch AUTHORS
-          [ -f ChangeLog ] || touch ChangeLog
-          [ -f NEWS ] || touch NEWS
-          [ -f README ] || touch README
-
-          # 版本号补足（tsschecker 版本计数）
-          git config user.email "ci@github.com"
-          git config user.name "CI"
+          git submodule update --init --recursive || true
+          mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
+          git config user.email "ci@github.com" && git config user.name "CI"
           COUNT=$(git rev-list --count HEAD)
           if [ "$COUNT" -lt 346 ]; then
             for i in $(seq $COUNT 346); do git commit --allow-empty -m "bump $i" >/dev/null; done
           fi
-
-          # 子模块与网络头文件修复
-          git submodule update --init --recursive || true
           (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+            [ -n "$f" ] && sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
-
-          autoreconf -fi || exit 1
-          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared || exit 1
-          ./configure --prefix=/ucrt64 --enable-static --disable-shared || {
-            echo "tsschecker configure failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-
-          make -j$(nproc) V=1 LDFLAGS="$LDFLAGS" || {
-            echo "tsschecker make failed, config.log tail:"
-            tail -n 80 config.log || true
-            exit 1
-          }
-          make install
-          cd ..
-
-          # 确保 libtsschecker.pc 版本号满足 >= 346
+          autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
           for pc in /ucrt64/lib/pkgconfig/*tsschecker*.pc; do
-            if [ -f "$pc" ]; then
-              sed -i 's/^Version:.*/Version: 346/' "$pc"
-              echo "Updated version in $pc"
-            fi
+            [ -f "$pc" ] && sed -i 's/^Version:.*/Version: 346/' "$pc"
           done
-          pkg-config --modversion libtsschecker || true
 
-      - name: Build and install ra1nsn0w, idevicerestore
+      # ============================================================
+      # 第5层：ra1nsn0w, idevicerestore (子模块)
+      # ============================================================
+      - name: Build ra1nsn0w and idevicerestore
         run: |
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
@@ -256,43 +228,59 @@ jobs:
             cd "$repo" && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
             git config user.email "ci@github.com" && git config user.name "CI"
             COUNT=$(git rev-list --count HEAD)
-            MIN=63
-            if [ "$repo" == "idevicerestore" ]; then MIN=1; fi
+            MIN=63; if [ "$repo" == "idevicerestore" ]; then MIN=1; fi
             if [ "$COUNT" -lt "$MIN" ]; then
               for i in $(seq $COUNT $MIN); do git commit --allow-empty -m "bump $i" >/dev/null; done
             fi
             (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
-              [ -n "$f" ] || continue
-              sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+              [ -n "$f" ] && sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
             done
             (grep -rl "api.m1sta.xyz" . 2>/dev/null || true) | while read -r f; do
-              [ -n "$f" ] || continue
-              sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
+              [ -n "$f" ] && sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
             done
             autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
-            ./configure --prefix=/ucrt64 --enable-static --disable-shared
-            make -j$(nproc) LDFLAGS="$LDFLAGS" && make install
-            cd ..
-            PC_BASE="$repo"
-            case "$repo" in
-              lib*) PC_BASE="$repo" ;;
-              *) PC_BASE="lib${repo}" ;;
-            esac
-            if [ -f "/ucrt64/lib/pkgconfig/${PC_BASE}.pc" ]; then
-              sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/${PC_BASE}.pc"
-            else
-              echo "Warning: /ucrt64/lib/pkgconfig/${PC_BASE}.pc not found (repo=$repo)"
-            fi
+            ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
+            PC_BASE="$repo"; case "$repo" in lib*) PC_BASE="$repo" ;; *) PC_BASE="lib${repo}" ;; esac
+            [ -f "/ucrt64/lib/pkgconfig/${PC_BASE}.pc" ] && sed -i "s/^Version:.*/Version: ${MIN}/" "/ucrt64/lib/pkgconfig/${PC_BASE}.pc"
           done
 
-      - name: Patch futurerestore / submodules key API host
+      # ============================================================
+      # 第6层：libipatcher (COMPILING.md 明确列出)
+      # ============================================================
+      - name: Build libipatcher
+        run: |
+          set -x
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
+          # 使用官方文档指定的 Fork (Cryptiiiic/libipatcher)
+          rm -rf libipatcher && git clone https://github.com/Cryptiiiic/libipatcher.git
+          cd libipatcher && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
+          git config user.email "ci@github.com" && git config user.name "CI"
+          COUNT=$(git rev-list --count HEAD)
+          if [ "$COUNT" -lt 61 ]; then
+            for i in $(seq $COUNT 61); do git commit --allow-empty -m "bump $i" >/dev/null; done
+          fi
+          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] && sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          done
+          autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install && cd ..
+          [ -f /ucrt64/lib/pkgconfig/libipatcher.pc ] && sed -i 's/^Version:.*/Version: 61/' /ucrt64/lib/pkgconfig/libipatcher.pc
+
+      # ============================================================
+      # 主工程源码中的密钥 API 重定向
+      # ============================================================
+      - name: Patch futurerestore key API host
         run: |
           set -x
           (grep -rl "api.m1sta.xyz" . 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] || continue
-            sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
+            [ -n "$f" ] && sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
           done
 
+      # ============================================================
+      # 主工程编译
+      # ============================================================
       - name: Download dependencies
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -301,8 +289,7 @@ jobs:
           mkdir -p depdir && cd depdir && mkdir -p "$BUILDROOT"
           IFS=',' read -r -a deparray <<< "$GIT_DEPENDENCIES"
           for d in "${deparray[@]}"; do
-            dep=$d
-            if ! echo "${dep}" | grep -q '/'; then dep=tihmstar/${dep}; fi
+            dep=$d; if ! echo "${dep}" | grep -q '/'; then dep=tihmstar/${dep}; fi
             tag=$(get_latest_release "${dep}")
             if [ "$tag" == "null" ] || [ -z "$tag" ]; then continue; fi
             wget "https://github.com/${dep}/releases/download/$tag/$BUILDROOT.zip" || continue
