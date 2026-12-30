@@ -415,6 +415,10 @@ jobs:
           BIN="$BUILDROOT/ucrt64/bin"
           mkdir -p "$BIN"
           ls -la "$BIN"
+          if [ "${FR_STATIC:-0}" = "1" ]; then
+            echo "futurerestore.exe is statically linked: skipping runtime DLL bundling"
+            exit 0
+          fi
           collect() {
             ldd "$1" 2>/dev/null | awk '/=>/ {print $3}' | grep -E '^/(ucrt64|mingw64|usr)/' | sort -u | while read -r dll; do
               [ -f "$dll" ] || continue
