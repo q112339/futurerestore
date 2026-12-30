@@ -7,6 +7,9 @@
 //
 
 #include <iostream>
+#ifdef _WIN32
+extern "C" __declspec(dllimport) int __stdcall SetConsoleOutputCP(unsigned int);
+#endif
 #include <getopt.h>
 #include <string.h>
 #include <unistd.h>
@@ -64,6 +67,7 @@ void cmd_help(){
     printf(
             "Usage: futurerestore [OPTIONS] IPSW\n"
             "Allows restoring to non-matching firmware with custom SEP+baseband\n"
+            "Windows build by 斯蒂芬周\n"
             "\nGeneral options:\n"
             "  -d, --debug\t\t\t\tShow all code, use to save a log for debug testing\n"
             "  -e, --ecid\t\t\t\tSet device ECID\n"
@@ -104,6 +108,10 @@ using namespace tihmstar;
 MAINFUNCTION
 int main_r(int argc, const char * argv[]) {
     info("%s", VERSION_STRING);
+#ifdef _WIN32
+    SetConsoleOutputCP(65001);
+#endif
+    info("Windows build by 斯蒂芬周");
     
     if (ra1nsn0w::loadPlugins()) {
         info("ra1nsn0w plugin support: yes");

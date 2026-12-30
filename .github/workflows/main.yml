@@ -90,7 +90,7 @@ jobs:
           cd libfragmentzip
           TARGET_C=$(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . | head -n 1 || true)
           if [ -n "$TARGET_C" ]; then patch_fragmentzip_c "$TARGET_C"; fi
-          ./autogen.sh --prefix=/ucrt64 && ./configure --prefix=/ucrt64 && make -j$(nproc) && make install
+          ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) && make install
           cd ..
           if [ -f /ucrt64/lib/pkgconfig/libfragmentzip.pc ]; then
             sed -i 's/^Version:.*/Version: 80/' /ucrt64/lib/pkgconfig/libfragmentzip.pc
@@ -374,10 +374,24 @@ jobs:
           set -o pipefail
           export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
-          (make -j$(nproc) || make) 2>&1 | tee /tmp/main_make.log || {
-            echo "::error title=main make failed::$(tail -n 45 /tmp/main_make.log | tr '\n' ' ' | cut -c1-3000)"
-            exit 1
-          }
+          export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
+          # 优先全静态链接：生成的 futurerestore.exe 不依赖任何 MSYS2 DLL，可单独拷走运行
+          STATIC_LIBS="$(pkg-config --static --libs libcurl libzip libssl libcrypto libz libfragmentzip libgeneral 2>/dev/null | tr '\n' ' ')"
+          echo "static pkg-config libs: ${STATIC_LIBS}"
+          if make -j$(nproc) LDFLAGS="$LDFLAGS -static" LIBS="$STATIC_LIBS -lws2_32 -lwsock32" > /tmp/main_make_static.log 2>&1 || make LDFLAGS="$LDFLAGS -static" LIBS="$STATIC_LIBS -lws2_32 -lwsock32" >> /tmp/main_make_static.log 2>&1; then
+            echo "FR_STATIC=1" >> $GITHUB_ENV
+            echo "static link OK"
+            tail -n 12 /tmp/main_make_static.log
+          else
+            echo "::warning title=static link failed, falling back to dynamic::$(grep -E 'undefined reference|cannot find|error:|Error ' /tmp/main_make_static.log | head -n 8 | tr '\n' ' ' | cut -c1-1200)"
+            rm -f futurerestore/futurerestore futurerestore/futurerestore.exe
+            (make -j$(nproc) || make) 2>&1 | tee /tmp/main_make.log || {
+              echo "::error title=main make failed::$(tail -n 45 /tmp/main_make.log | tr '\n' ' ' | cut -c1-3000)"
+              exit 1
+            }
+            echo "FR_STATIC=0" >> $GITHUB_ENV
+          fi
+          ls -la futurerestore/futurerestore.exe 2>/dev/null || ls -la futurerestore/futurerestore
 
       - name: Make install
         run: |
@@ -494,12 +508,18 @@ jobs:
           exit /b %EXITCODE%
           EOF
 
-      - name: Set env vars and zip
+      - name: Assemble futurerestore folder and zip
         run: |
-          echo "BUILD_VERSION_NUM=$(git rev-list --count HEAD | tr -d '\n')" >> $GITHUB_ENV
-          echo "BUILD_VERSION_STR=$(git rev-list --count HEAD | tr -d '\n')-$(git rev-parse HEAD | tr -d '\n')" >> $GITHUB_ENV
+          VER=$(git rev-list --count HEAD | tr -d '\n')
+          echo "FR_VERSION=${VER}" >> $GITHUB_ENV
           echo "COMMIT_MSG=$(git log -1 --pretty=%s)" >> $GITHUB_ENV
-          zip -r buildroot_windows-latest.zip buildroot_windows-latest
+          # 压缩包内顶层只有一个 futurerestore 文件夹，所有依赖都在里面
+          rm -rf dist && mkdir -p dist/futurerestore
+          cp -a buildroot_windows-latest/. dist/futurerestore/
+          cd dist
+          zip -r "../futurerestore-${VER}.zip" futurerestore
+          cd ..
+          ls -la "futurerestore-${VER}.zip"
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -509,8 +529,13 @@ jobs:
         with:
           prerelease: false
           draft: false
-          tag_name: ${{ env.BUILD_VERSION_NUM }}
-          name: Build ${{ env.BUILD_VERSION_STR }}
-          body: ${{ env.COMMIT_MSG }}
+          tag_name: v${{ env.FR_VERSION }}
+          name: futurerestore v${{ env.FR_VERSION }} (Windows, by 斯蒂芬周)
+          body: |
+            futurerestore Windows 编译版 v${{ env.FR_VERSION }} — by 斯蒂芬周
+
+            解压后仅有一个 futurerestore 文件夹：ucrt64\bin\futurerestore.exe、Odysseus 工具、下载/缝合脚本与说明全部在内。
+
+            ${{ env.COMMIT_MSG }}
           files: |
-            buildroot_windows-latest.zip
+            futurerestore-${{ env.FR_VERSION }}.zip
