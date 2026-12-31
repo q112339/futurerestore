@@ -1,0 +1,81 @@
+name: Sync firmware keys (flat layout for futurerestore)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/keys-sync.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Clone Legacy-iOS-Kit-Keys
+        run: git clone --depth 1 https://github.com/LukeZGD/Legacy-iOS-Kit-Keys.git keys_src
+
+      - name: Build libipatcher-compatible flat layout
+        run: |
+          set -euxo pipefail
+          python3 - <<'PY'
+          import os, json
+          src, out = 'keys_src', 'out'
+          os.makedirs(out + '/firmware', exist_ok=True)
+          os.makedirs(out + '/device', exist_ok=True)
+          # futurerestore passes boardconfig only for these A9 boards
+          boards = {
+              'iPhone8,1': ['n71ap', 'n71map'],
+              'iPhone8,2': ['n69ap', 'n69uap'],
+              'iPhone8,4': ['n66ap', 'n66map'],
+          }
+          n = 0
+          devs = 0
+          for dev in sorted(os.listdir(src)):
+              d = os.path.join(src, dev)
+              if not os.path.isdir(d) or dev.startswith('.'):
+                  continue
+              builds = []
+              for b in sorted(os.listdir(d)):
+                  f = os.path.join(d, b, 'index.html')
+                  if not os.path.isfile(f):
+                      continue
+                  data = open(f, 'rb').read()
+                  builds.append(b)
+                  tgt = os.path.join(out, 'firmware', dev)
+                  os.makedirs(tgt, exist_ok=True)
+                  open(os.path.join(tgt, b), 'wb').write(data)
+                  n += 1
+                  if dev in boards:
+                      for bd in boards[dev]:
+                          bt = os.path.join(tgt, bd)
+                          os.makedirs(bt, exist_ok=True)
+                          open(os.path.join(bt, b), 'wb').write(data)
+                          n += 1
+              if builds:
+                  devs += 1
+                  arr = [{'identifier': dev, 'buildid': b} for b in builds]
+                  open(os.path.join(out, 'device', dev), 'w').write(json.dumps(arr, separators=(',', ':')))
+          print('firmware files: %d, device files: %d' % (n, devs))
+          PY
+          du -sh out
+          find out -type f | wc -l
+
+      - name: Push full key database to keys branch
+        run: |
+          set -euxo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan keys
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name out ! -name .git -exec rm -rf {} +
+          cp -a out/. .
+          git add -A
+          git commit -m "Sync full Legacy-iOS-Kit-Keys flat layout [skip ci]"
+          git push -f origin HEAD:keys
+          git ls-tree -r --name-only HEAD | wc -l
