@@ -177,6 +177,7 @@ jobs:
           cp build321/src/futurerestore.exe "dist/futurerestore/futurerestore.exe"
           cp build321/src/futurerestore.exe "futurerestore-Windows-x86_64-v2.0.0-Build_321-FIXED-by-斯蒂芬周.exe"
           git clone --depth 1 https://github.com/LukeZGD/Legacy-iOS-Kit-Keys.git dist/futurerestore/keys_repo
+          rm -rf dist/futurerestore/keys_repo/.git
           cat > dist/futurerestore/serve_keys.ps1 << 'EOF'
           $ErrorActionPreference = "SilentlyContinue"
           [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -254,9 +255,9 @@ jobs:
           单文件静态 exe，无需额外 DLL。
           EOF
           if [ -f "/c/Program Files/7-Zip/7z.exe" ]; then
-            "/c/Program Files/7-Zip/7z.exe" a -tzip "futurerestore-Build321-FIXED-by-斯蒂芬周.zip" dist/futurerestore
+            (cd dist && "/c/Program Files/7-Zip/7z.exe" a -tzip "../futurerestore-Build321-FIXED-by-斯蒂芬周.zip" futurerestore)
           else
-            zip -rq "futurerestore-Build321-FIXED-by-斯蒂芬周.zip" dist/futurerestore
+            (cd dist && zip -rq "../futurerestore-Build321-FIXED-by-斯蒂芬周.zip" futurerestore)
           fi
           ls -la "futurerestore-Build321-FIXED-by-斯蒂芬周.zip" "futurerestore-Windows-x86_64-v2.0.0-Build_321-FIXED-by-斯蒂芬周.exe"
 
