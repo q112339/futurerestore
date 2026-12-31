@@ -1,0 +1,67 @@
+name: Build odysseus
+
+on:
+  push:
+    paths:
+      - '.github/workflows/odysseus.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package-odysseus:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Odysseus Windows bundle source asset
+        run: |
+          set -e
+          curl -sL --retry 3 -o odysseus-win-tools.zip "https://github.com/q112339/futurerestore/releases/download/odysseus-win-tools/odysseus-win-tools.zip"
+          ls -la odysseus-win-tools.zip
+          rm -rf pkg && mkdir -p pkg
+          unzip -q -o odysseus-win-tools.zip -d pkg
+          ls -la pkg
+
+      - name: Validate Odysseus Windows binaries
+        run: |
+          set -e
+          # 上游 Odysseus 仅支持 macOS，无 Windows 源码；这里对 Windows 预编译包做完整性校验后再单独发布
+          for f in ipsw.exe xpwntool.exe sshtool.exe idevicerestore.exe validate.exe ticket.exe shshtool.exe imagetool.exe; do
+            test -f "pkg/odysseus/$f" || { echo "::error title=missing Odysseus binary::pkg/odysseus/$f"; exit 1; }
+          done
+          test -f pkg/odysseus/cygwin1.dll
+          test -f pkg/odysseus/FirmwareBundles/Down_iPhone5,4_9.2.1_13D15.bundle/Info.plist || ls pkg/odysseus/FirmwareBundles | head
+          test -f pkg/tools/odysseus_stitch.ps1
+          test -f pkg/tools/download_firmware.ps1
+          echo "Odysseus Windows bundle validated"
+
+      - name: Assemble odysseus-win package
+        run: |
+          set -e
+          cat > pkg/tools/odysseus_menu.bat << 'EOF'
+          @echo off
+          chcp 65001 >nul
+          cd /d "%~dp0.."
+          if exist "onekey.bat" call "OneKey.bat" & exit /b 0
+          echo Odysseus 工具包：请直接运行 futurerestore odysseus 或 OneKey.bat
+          pause
+          EOF
+          rm -f odysseus-win.zip
+          (cd pkg && zip -r -q ../odysseus-win.zip .)
+          ls -la odysseus-win.zip
+          unzip -l odysseus-win.zip | tail -3
+
+      - name: Publish odysseus-win release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: odysseus-win
+          name: Odysseus Windows bundle (embedded in futurerestore)
+          prerelease: false
+          draft: false
+          body: |
+            Odysseus Windows bundle (ipsw/xpwntool/sshtool/idevicerestore/validate + FirmwareBundles) validated and packaged by GitHub Actions for 斯蒂芬周.
+            Upstream Odysseus has no Windows source tree, so this workflow validates and republishes the Windows binaries; used by `futurerestore odysseus`.
+          files: |
+            odysseus-win.zip
