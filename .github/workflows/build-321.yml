@@ -111,20 +111,15 @@ jobs:
           if [ "$COUNT" -lt 91 ]; then
             for i in $(seq $COUNT 90); do git commit --allow-empty -m "bump $i" >/dev/null; done
           fi
-          python - <<'PY'
-          p = 'libipatcher/libipatcher.cpp'
-          s = open(p, encoding='utf-8').read()
-          s = s.replace('https://api.m1sta.xyz/wikiproxy/', 'http://127.0.0.1:8888/firmware/')
-          s = s.replace('"localhost:8888/firmware/"', '"http://127.0.0.1:8888/firmware/"')
-          s = s.replace('"localhost:8888/device/"', '"http://127.0.0.1:8888/device/"')
-          s = s.replace('https://firmware-keys.ipsw.me/firmware/', 'http://127.0.0.1:8888/firmware/')
-          s = s.replace('https://firmware-keys.ipsw.me/device/', 'http://127.0.0.1:8888/device/')
-          assert 'api.m1sta.xyz' not in s, 'm1sta host still present'
-          assert 'firmware-keys.ipsw.me' not in s, 'ipsw.me key host still present'
-          assert '"localhost:8888/' not in s, 'schemeless localhost still present'
-          open(p, 'w', encoding='utf-8').write(s)
-          print('libipatcher key API patched to http://127.0.0.1:8888')
-          PY
+          sed -i \
+            -e 's|https://api.m1sta.xyz/wikiproxy/|http://127.0.0.1:8888/firmware/|g' \
+            -e 's|"localhost:8888/firmware/"|"http://127.0.0.1:8888/firmware/"|g' \
+            -e 's|"localhost:8888/device/"|"http://127.0.0.1:8888/device/"|g' \
+            -e 's|https://firmware-keys.ipsw.me/firmware/|http://127.0.0.1:8888/firmware/|g' \
+            -e 's|https://firmware-keys.ipsw.me/device/|http://127.0.0.1:8888/device/|g' \
+            libipatcher/libipatcher.cpp
+          ! grep -qE 'api\.m1sta\.xyz|firmware-keys\.ipsw\.me|"localhost:8888/' libipatcher/libipatcher.cpp
+          grep -n '127.0.0.1:8888' libipatcher/libipatcher.cpp
           (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
             [ -n "$f" ] && sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
@@ -141,15 +136,9 @@ jobs:
       - name: Build Build_321 fixed (signature by 斯蒂芬周)
         run: |
           set -euxo pipefail
-          python - <<'PY'
-          p = 'fr321/src/main.cpp'
-          s = open(p, encoding='utf-8').read()
-          old = 'printf("Version: " VERSION_RELEASE "(" VERSION_COMMIT_SHA "-" VERSION_COMMIT_COUNT ")\\n");'
-          assert old in s, 'version printf not found'
-          s = s.replace(old, 'SetConsoleOutputCP(CP_UTF8);\n    ' + old + '\n    printf("Windows build by 斯蒂芬周\\n");', 1)
-          open(p, 'w', encoding='utf-8').write(s)
-          print('byline added')
-          PY
+          sed -i '/printf("Version: " VERSION_RELEASE/i\#ifdef _WIN32\n    SetConsoleOutputCP(CP_UTF8);\n#endif' fr321/src/main.cpp
+          sed -i '/printf("Version: " VERSION_RELEASE/a\    printf("Windows build by 斯蒂芬周\\\\n");' fr321/src/main.cpp
+          grep -n 'Windows build by 斯蒂芬周' fr321/src/main.cpp
           set -o pipefail
           (cmake -S fr321 -B build321 -G "MSYS Makefiles" \
             -DCMAKE_BUILD_TYPE=MinSizeRel -DARCH=x86_64 -DNO_PKGCFG=ON \
