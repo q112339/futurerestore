@@ -153,8 +153,8 @@ jobs:
           (cmake -S fr321 -B build321 -G "Unix Makefiles" \
             -DCMAKE_BUILD_TYPE=MinSizeRel -DARCH=x86_64 -DNO_PKGCFG=ON \
             -DCMAKE_MAKE_PROGRAM=/usr/bin/make \
-            -DCMAKE_C_FLAGS="-I$PWD/dep_root/include" \
-            -DCMAKE_CXX_FLAGS="-I$PWD/dep_root/include" \
+            -DCMAKE_C_FLAGS="-I$PWD/dep_root/include -DLIBIMOBILEDEVICE_STATIC -DZIP_STATIC -DLOC_STATIC -DCURL_STATICLIB" \
+            -DCMAKE_CXX_FLAGS="-I$PWD/dep_root/include -DLIBIMOBILEDEVICE_STATIC -DZIP_STATIC -DLOC_STATIC -DCURL_STATICLIB" \
             -DCMAKE_C_COMPILER=/clang64/bin/clang.exe \
             -DCMAKE_CXX_COMPILER=/clang64/bin/clang++.exe \
             -DCMAKE_RC_COMPILER=/clang64/bin/windres.exe \
