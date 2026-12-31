@@ -145,6 +145,10 @@ jobs:
           sed -i 's|-arch ${ARCH} ||g' fr321/CMakeLists.txt
           # 新版 CLANG64 clang 不再传递包含 free() 的头文件，补上 stdlib.h
           sed -i '1i #include <stdlib.h>' fr321/src/futurerestore.hpp
+          # upstream CMake 使用 ${CMAKE_SOURCE_DIR}/dep_root，补齐实际目录（含刚重编的两个静态库）
+          mkdir -p fr321/dep_root
+          cp -a dep_root/lib dep_root/include fr321/dep_root/
+          ls -la fr321/dep_root/lib/libipatcher.a fr321/dep_root/lib/libfragmentzip.a
           set -o pipefail
           (cmake -S fr321 -B build321 -G "Unix Makefiles" \
             -DCMAKE_BUILD_TYPE=MinSizeRel -DARCH=x86_64 -DNO_PKGCFG=ON \
