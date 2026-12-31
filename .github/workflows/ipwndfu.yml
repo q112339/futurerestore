@@ -96,9 +96,12 @@ jobs:
           $exe = Resolve-Path ipwndfu_src\dist\ipwndfu\ipwndfu.exe
           Push-Location (Split-Path $exe)
           $out = & $exe --help 2>&1 | Out-String
-          Write-Host $out
+          $rc = $LASTEXITCODE
           Pop-Location
-          if ($out -notmatch 'dump-rom|usage|Usage') { Write-Warning "ipwndfu --help output unexpected" }
+          Write-Host $out
+          if ($out -notmatch 'USAGE: ipwndfu') { throw "ipwndfu --help output unexpected (rc=$rc)" }
+          Write-Host "ipwndfu.exe runs OK (usage printed, rc=$rc)"
+          exit 0
 
       - name: Assemble ipwndfu folder and zip
         shell: pwsh
