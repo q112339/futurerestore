@@ -145,6 +145,8 @@ jobs:
           sed -i 's|-arch ${ARCH} ||g' fr321/CMakeLists.txt
           # 新版 CLANG64 clang 不再传递包含 free() 的头文件，补上 stdlib.h
           sed -i '1i #include <stdlib.h>' fr321/src/futurerestore.hpp
+          # 静态 libc++ 需在链接行末尾成组解析 libc++abi/libunwind
+          sed -i 's/^                advapi32)/                advapi32 -Wl,--start-group -lc++ -lc++abi -lunwind -Wl,--end-group)/' fr321/src/CMakeLists.txt
           # upstream CMake 使用 ${CMAKE_SOURCE_DIR}/dep_root，补齐实际目录（含刚重编的两个静态库）
           mkdir -p fr321/dep_root
           cp -a dep_root/lib dep_root/include fr321/dep_root/
@@ -155,7 +157,7 @@ jobs:
             -DCMAKE_MAKE_PROGRAM=/usr/bin/make \
             -DCMAKE_C_FLAGS="-I$PWD/dep_root/include -DLIBIMOBILEDEVICE_STATIC -DZIP_STATIC -DLOC_STATIC -DCURL_STATICLIB" \
             -DCMAKE_CXX_FLAGS="-I$PWD/dep_root/include -DLIBIMOBILEDEVICE_STATIC -DZIP_STATIC -DLOC_STATIC -DCURL_STATICLIB" \
-            -DCMAKE_EXE_LINKER_FLAGS="-static -lole32 -lc++abi -lunwind -Wl,--allow-multiple-definition" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static -lole32 -Wl,--allow-multiple-definition" \
             -DCMAKE_C_COMPILER=/clang64/bin/clang.exe \
             -DCMAKE_CXX_COMPILER=/clang64/bin/clang++.exe \
             -DCMAKE_RC_COMPILER=/clang64/bin/windres.exe \
