@@ -75,7 +75,7 @@ jobs:
           set -x
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
           rm -rf libgeneral && git clone https://github.com/tihmstar/libgeneral.git
-          cd libgeneral && ./autogen.sh --prefix=/ucrt64 && make -j$(nproc) && make install && cd ..
+          cd libgeneral && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) && make install && cd ..
 
       - name: Build libfragmentzip (with -22 TLS fix)
         run: |
@@ -153,6 +153,23 @@ jobs:
           export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L/ucrt64/lib -llzfse -lws2_32 -lwsock32"
           export CC=clang CXX=clang++
+          # 静态 liblzfse：MSYS2 的 lzfse 包只有 dll，没有 .a，导致 -all-static 链接报 cannot find -llzfse
+          if [ ! -f /ucrt64/lib/liblzfse.a ]; then
+            rm -rf lzfse && git clone --depth 1 https://github.com/lzfse/lzfse.git
+            cmake -S lzfse -B lzfse/build -G "MSYS Makefiles" \
+              -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+              -DCMAKE_INSTALL_PREFIX=/ucrt64 \
+              -DBUILD_SHARED_LIBS=OFF \
+              -DCMAKE_C_FLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601" || echo "Warning: lzfse cmake configure failed"
+            cmake --build lzfse/build -j$(nproc) || echo "Warning: lzfse build failed"
+            cmake --install lzfse/build || true
+            if [ ! -f /ucrt64/lib/liblzfse.a ]; then
+              find lzfse/build -name "liblzfse.a" -exec cp -f {} /ucrt64/lib/liblzfse.a \; || true
+            fi
+            [ -f /ucrt64/lib/liblzfse.a ] && echo "static liblzfse.a ready" || echo "::warning title=liblzfse.a missing::static link will fall back to dynamic"
+          else
+            echo "static liblzfse.a already present"
+          fi
           for repo in img3tool img4tool libfwkeyfetch libinsn libpatchfinder; do
             rm -rf "$repo" && git clone "https://github.com/tihmstar/${repo}.git"
             cd "$repo" && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
@@ -405,47 +422,55 @@ jobs:
       # ============================================================
       - name: Collect futurerestore runtime DLLs
         run: |
-          set -x
           BIN="$BUILDROOT/ucrt64/bin"
           mkdir -p "$BIN"
-          ls -la "$BIN"
           EXE="$BIN/futurerestore.exe"
-          [ -f "$EXE" ] || EXE="/ucrt64/bin/futurerestore.exe"
+          if [ ! -f "$EXE" ]; then EXE="/ucrt64/bin/futurerestore.exe"; fi
           SYS_RE='^(kernel32|user32|advapi32|gdi32|ws2_32|wsock32|msvcrt|ucrtbase|ntdll|shell32|ole32|crypt32|bcrypt|secur32|iphlpapi|setupapi|wldap32|shlwapi|winmm|oleaut32|psapi|dbghelp|version|mpr|userenv|netapi32|rpcrt4|imm32|normaliz|wininet|comctl32|oleacc|dwmapi|uxtheme|api-ms-win-.*|ext-ms-win-.*)\.dll$'
-          NON_SYS=$(objdump -p "$EXE" | awk '/DLL Name:/{print $3}' | sort -u | grep -viE "$SYS_RE" || true)
+          objdump -p "$EXE" | awk '/DLL Name:/{print $3}' | sort -u > /tmp/imports.txt
+          echo "imports: $(tr '\n' ' ' < /tmp/imports.txt)"
+          NON_SYS=$(grep -viE "$SYS_RE" /tmp/imports.txt || true)
           if [ -z "$NON_SYS" ]; then
             echo "futurerestore.exe imports only system DLLs: no runtime DLLs required"
             exit 0
           fi
-          echo "needs runtime DLLs: $NON_SYS"
+          echo "needs runtime DLLs: $(echo $NON_SYS)"
           collect() {
-            ldd "$1" 2>/dev/null | awk '/=>/ {print $3}' | grep -E '^/(ucrt64|mingw64|usr)/' | sort -u | while read -r dll; do
-              [ -f "$dll" ] || continue
-              base=$(basename "$dll")
-              [ "$base" = "futurerestore.exe" ] && continue
-              [ -f "$BIN/$base" ] || cp -f "$dll" "$BIN/$base"
+            for dll in $(ldd "$1" 2>/dev/null | awk '/=>/ {print $3}' | grep -E '^/(ucrt64|mingw64|usr)/' | sort -u || true); do
+              if [ -f "$dll" ]; then
+                base=$(basename "$dll")
+                if [ "$base" != "futurerestore.exe" ] && [ ! -f "$BIN/$base" ]; then cp -f "$dll" "$BIN/$base"; fi
+              fi
             done
+            return 0
           }
           if command -v ldd >/dev/null 2>&1; then
-            collect "$EXE"
-            collect /ucrt64/bin/futurerestore.exe
+            collect "$EXE" || true
+            if [ -f /ucrt64/bin/futurerestore.exe ]; then collect /ucrt64/bin/futurerestore.exe || true; fi
           fi
           # 兜底：按名称把 UCRT64 运行时依赖一并收进 ucrt64/bin（补齐间接依赖）
           for pat in libcrypto- libssl- libcurl- libfragmentzip- libgeneral- libgcc_s libstdc++ libwinpthread libz- libzip libzstd liblzma libbz2 libbrotli libnghttp2 libidn2 libpsl libssh2 libcares libiconv libintl libunistring liblzfse libplist libimobiledevice libirecovery libusbmuxd libtatsu libusb-1.0 libinsn libpatchfinder libtsschecker libjssy libxpwn libimg; do
             for f in /ucrt64/bin/${pat}*.dll; do
-              [ -f "$f" ] && cp -f "$f" "$BIN/"
+              if [ -f "$f" ]; then cp -f "$f" "$BIN/"; fi
             done
           done
           # 多轮递归补齐间接依赖
           for round in 1 2 3; do
-            for f in "$BIN"/*.dll; do [ -f "$f" ] && collect "$f"; done
+            for f in "$BIN"/*.dll; do
+              if [ -f "$f" ]; then collect "$f" || true; fi
+            done
+          done
+          # 逐个核对导入表：缺哪个就在 /ucrt64 全盘找出来补上
+          MISSING=""
+          for d in $NON_SYS; do
+            if [ ! -f "$BIN/$d" ]; then
+              src=$(find /ucrt64 -name "$d" 2>/dev/null | head -n 1 || true)
+              if [ -n "$src" ] && [ -f "$src" ]; then cp -f "$src" "$BIN/$d"; fi
+            fi
+            if [ ! -f "$BIN/$d" ]; then MISSING="$MISSING $d"; fi
           done
           count=$(ls "$BIN"/*.dll 2>/dev/null | wc -l)
           echo "bundled dll count: $count"
-          MISSING=""
-          for d in $NON_SYS; do
-            [ -f "$BIN/$d" ] || MISSING="$MISSING $d"
-          done
           if [ -n "$MISSING" ]; then
             echo "::error title=missing runtime DLLs::futurerestore.exe needs:$MISSING (bundled: $count, dir $BIN)"
             exit 1
