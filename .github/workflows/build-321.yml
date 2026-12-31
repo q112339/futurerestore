@@ -34,6 +34,7 @@ jobs:
             pkgconf
             cmake
             clang
+            mingw-w64-clang-x86_64-clang
             make
             wget
             unzip
@@ -73,7 +74,7 @@ jobs:
           export PKG_CONFIG_PATH="$PWD/dep_root/lib/pkgconfig:/clang64/lib/pkgconfig:/clang64/share/pkgconfig"
           export CFLAGS="-I$PWD/dep_root/include -I/clang64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L$PWD/dep_root/lib -L/clang64/lib -lws2_32 -lwsock32"
-          export CC=clang CXX=clang++
+          export CC=/clang64/bin/clang.exe CXX=/clang64/bin/clang++.exe
           # 官方静态包 libgeneral 版本为 68，而 libfragmentzip master 要求 >= 80
           sed -i 's/^Version:.*/Version: 80/' "$PWD/dep_root/lib/pkgconfig/libgeneral.pc"
           rm -rf libfragmentzip && git clone https://github.com/tihmstar/libfragmentzip.git
@@ -101,7 +102,7 @@ jobs:
           export CFLAGS="-I$PWD/dep_root/include -I/clang64/include -D_WIN32_WINNT=0x0601 -Wno-int-conversion -Wno-pointer-to-int-cast"
           export CXXFLAGS="-Wno-int-conversion -Wno-deprecated-declarations -Wno-deprecated-register"
           export LDFLAGS="-L$PWD/dep_root/lib -L/clang64/lib -lws2_32 -lwsock32"
-          export CC=clang CXX=clang++
+          export CC=/clang64/bin/clang.exe CXX=/clang64/bin/clang++.exe
           rm -rf libipatcher && git clone https://github.com/Cryptiiiic/libipatcher.git
           cd libipatcher
           git checkout "$LIBIPATCHER_SHA"
