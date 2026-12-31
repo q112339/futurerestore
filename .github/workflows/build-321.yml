@@ -93,8 +93,8 @@ jobs:
           cd ..
           ls -la dep_root/lib/libfragmentzip.a
 
-      # BUG 2 修复：降级所需固件解密 key 失效（api.m1sta.xyz 已无 DNS、
-      # firmware-keys.ipsw.me 返回空）→ 全部改走随包本地密钥服务 127.0.0.1:8888
+      # BUG 2 修复：固件解密 key 三源故障转移（主源=本仓库 keys 分支全量密钥库）
+      #   raw.githubusercontent.com -> cdn.jsdelivr.net -> 随包本地 127.0.0.1:8888
       - name: Fix 2 (firmware keys) rebuild libipatcher.a
         run: |
           set -euxo pipefail
@@ -114,13 +114,14 @@ jobs:
             for i in $(seq $COUNT 90); do git commit --allow-empty -m "bump $i" >/dev/null; done
           fi
           sed -i \
-            -e 's|https://api.m1sta.xyz/wikiproxy/|http://127.0.0.1:8888/firmware/|g' \
-            -e 's|"localhost:8888/firmware/"|"http://127.0.0.1:8888/firmware/"|g' \
-            -e 's|"localhost:8888/device/"|"http://127.0.0.1:8888/device/"|g' \
+            -e 's|https://api.m1sta.xyz/wikiproxy/|https://raw.githubusercontent.com/q112339/futurerestore/keys/firmware/|g' \
+            -e 's|"localhost:8888/firmware/"|"https://cdn.jsdelivr.net/gh/q112339/futurerestore@keys/firmware/"|g' \
+            -e 's|"localhost:8888/device/"|"https://raw.githubusercontent.com/q112339/futurerestore/keys/device/"|g' \
             -e 's|https://firmware-keys.ipsw.me/firmware/|http://127.0.0.1:8888/firmware/|g' \
             -e 's|https://firmware-keys.ipsw.me/device/|http://127.0.0.1:8888/device/|g' \
             libipatcher/libipatcher.cpp
-          ! grep -qE 'api\.m1sta\.xyz|firmware-keys\.ipsw\.me|"localhost:8888/' libipatcher/libipatcher.cpp
+          grep -n 'raw.githubusercontent.com/q112339/futurerestore/keys' libipatcher/libipatcher.cpp
+          grep -n 'cdn.jsdelivr.net/gh/q112339/futurerestore@keys' libipatcher/libipatcher.cpp
           grep -n '127.0.0.1:8888' libipatcher/libipatcher.cpp
           (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
             [ -n "$f" ] && sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
@@ -262,12 +263,10 @@ jobs:
           本版仅修复两个 BUG：
           1. -22：libfragmentzip 下载 IPSW 时 TLS 证书校验失败，已关闭 Peer/Host 校验并重编 libfragmentzip.a。
           2. 固件解密 key 失效：api.m1sta.xyz 已失效、firmware-keys.ipsw.me 返回空；
-             已重编 libipatcher.a 将 key API 全部指向随包本地密钥服务（keys_repo 来自 Legacy-iOS-Kit-Keys）。
-
-          使用方法：
-            推荐双击或命令行运行 run_futurerestore.bat <原 futurerestore 参数>
-            （会自动启动 127.0.0.1:8888 本地密钥服务，退出时自动关闭）
-            也可手动先运行 serve_keys.ps1，再运行 futurerestore.exe。
+             已重编 libipatcher.a 实现三源故障转移：本仓库 keys 分支全量密钥库
+             (raw.githubusercontent.com) -> jsDelivr CDN -> 随包本地 127.0.0.1:8888。
+             直接运行 futurerestore.exe 即可联网取 key；离线时用 run_futurerestore.bat
+             自动启动本地密钥服务（keys_repo 来自 Legacy-iOS-Kit-Keys）作为兜底。
           单文件静态 exe，无需额外 DLL。
           EOF
           if [ -f "/c/Program Files/7-Zip/7z.exe" ]; then
@@ -288,8 +287,9 @@ jobs:
           body: |
             基于 cryptiiiic Build_321（futurerestore/futurerestore @ 22a5d89b）仅修复两个 BUG，署名 by 斯蒂芬周：
             1. 修复 -22：libfragmentzip TLS 证书校验失败；
-            2. 修复固件解密 key 失效：libipatcher key API 全部改走随包本地密钥服务（Legacy-iOS-Kit-Keys + serve_keys.ps1）。
-            产物含单文件静态 exe 与完整打包 zip（推荐用 run_futurerestore.bat 启动）。
+            2. 修复固件解密 key 失效：libipatcher 改为三源故障转移，主源为本仓库 keys 分支
+               全量密钥库（raw.githubusercontent.com），其次 jsDelivr CDN，最后随包本地服务兜底。
+            单文件 exe 可独立联网取 key；完整打包 zip 另含离线密钥库与 run_futurerestore.bat。
           prerelease: false
           draft: false
           files: |
