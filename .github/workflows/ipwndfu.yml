@@ -77,12 +77,14 @@ jobs:
           Invoke-WebRequest -Uri $asset.browser_download_url -OutFile libusb.7z
           & "C:\Program Files\7-Zip\7z.exe" x libusb.7z -olibusb_ext -y | Select-Object -Last 3
           $all = @(Get-ChildItem libusb_ext -Recurse -Filter libusb-1.0.dll)
-          $dll = $all | Where-Object { $_.FullName -match '(MS32|MinGW32)' } | Select-Object -First 1
+          $dll = $all | Where-Object { $_.FullName -match 'MS32' } | Select-Object -First 1
+          if (-not $dll) { $dll = $all | Where-Object { $_.FullName -match 'MinGW32' } | Select-Object -First 1 }
           if (-not $dll) { $dll = $all | Where-Object { $_.FullName -notmatch '(MS64|MinGW64|x64)' } | Select-Object -First 1 }
           if (-not $dll) { throw "32-bit libusb-1.0.dll not found in $($asset.name); candidates: $($all.FullName -join ', ')" }
           Write-Host "dll: $($dll.FullName)"
           New-Item -ItemType Directory -Force -Path libusb_dll | Out-Null
-          Copy-Item $dll.FullName libusb_dll\libusb-1.0.dll
+          Get-ChildItem (Split-Path $dll.FullName) -Filter *.dll | ForEach-Object { Copy-Item $_.FullName libusb_dll\$($_.Name) -Force }
+          Get-ChildItem libusb_dll | Select-Object Name, Length
 
       - name: Build ipwndfu.exe with PyInstaller
         shell: pwsh
@@ -91,11 +93,11 @@ jobs:
           $py = "C:\Python27\python.exe"
           Copy-Item ipwndfu_src\ipwndfu ipwndfu_src\ipwndfu_main.py -Force
           Push-Location ipwndfu_src
-          & $py -m PyInstaller --noconfirm --clean --onedir --name ipwndfu `
-            --paths . `
-            --add-data "bin;bin" `
-            --add-binary "..\libusb_dll\libusb-1.0.dll;." `
-            ipwndfu_main.py
+          $addArgs = @()
+          Get-ChildItem ..\libusb_dll -Filter *.dll | ForEach-Object {
+            $addArgs += @('--add-binary', ('..\libusb_dll\' + $_.Name + ';.'))
+          }
+          & $py -m PyInstaller --noconfirm --clean --onedir --name ipwndfu --paths . --add-data "bin;bin" @addArgs ipwndfu_main.py
           $rc = $LASTEXITCODE
           Pop-Location
           if ($rc -ne 0 -or -not (Test-Path ipwndfu_src\dist\ipwndfu\ipwndfu.exe)) { throw "PyInstaller build failed (rc=$rc)" }
@@ -105,7 +107,15 @@ jobs:
         shell: pwsh
         run: |
           $exe = Resolve-Path ipwndfu_src\dist\ipwndfu\ipwndfu.exe
-          Push-Location (Split-Path $exe)
+          $dir = Split-Path $exe
+          $dllp = Join-Path $dir 'libusb-1.0.dll'
+          if (Test-Path $dllp) {
+            $b = [IO.File]::ReadAllBytes($dllp)
+            $pe = [BitConverter]::ToInt32($b, 0x3C)
+            $machine = [BitConverter]::ToUInt16($b, $pe + 4)
+            Write-Host ("libusb DLL PE machine: 0x{0:X4} (0x014C=x86, 0x8664=x64), bytes={1}" -f $machine, $b.Length)
+          } else { Write-Host 'libusb-1.0.dll MISSING next to exe' }
+          Push-Location $dir
           $out = & $exe --help 2>&1 | Out-String
           $rc = $LASTEXITCODE
           Write-Host $out
@@ -113,8 +123,15 @@ jobs:
           $drc = $LASTEXITCODE
           Write-Host $diag
           Pop-Location
-          if ($out -notmatch 'USAGE: ipwndfu') { throw "ipwndfu --help output unexpected (rc=$rc)" }
-          if ($diag -notmatch 'libusb1 backend: OK') { throw "libusb1 backend unavailable (rc=$drc)" }
+          $flat = ($diag -replace "`r?`n", ' | ')
+          if ($out -notmatch 'USAGE: ipwndfu') {
+            Write-Host "::error::help smoke test failed (rc=$rc): $(($out -replace "`r?`n", ' | '))"
+            throw "ipwndfu --help output unexpected (rc=$rc)"
+          }
+          if ($diag -notmatch 'libusb1 backend: OK') {
+            Write-Host "::error::ipwndfu --diag failed (rc=$drc): $flat"
+            throw "libusb1 backend unavailable (rc=$drc)"
+          }
           Write-Host "ipwndfu.exe runs OK and libusb1 backend loads (rc=$rc/$drc)"
           exit 0
 
