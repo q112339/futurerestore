@@ -140,9 +140,14 @@ jobs:
           sed -i '/printf("Version: " VERSION_RELEASE/i\#ifdef _WIN32\n    SetConsoleOutputCP(CP_UTF8);\n#endif' fr321/src/main.cpp
           sed -i '/printf("Version: " VERSION_RELEASE/a\    printf("Windows build by 斯蒂芬周\\\\n");' fr321/src/main.cpp
           grep -n 'Windows build by 斯蒂芬周' fr321/src/main.cpp
+          # 使用 MSYS2 自带 CMake（支持 MSYS Makefiles），避免被 runner 的 Windows 原生 CMake 遮蔽
+          CMakeBin=/usr/bin/cmake
+          if [ ! -x "$CMakeBin" ]; then CMakeBin=$(command -v cmake); fi
+          echo "CMakeBin=$CMakeBin"
           set -o pipefail
-          (cmake -S fr321 -B build321 -G "MSYS Makefiles" \
+          ("$CMakeBin" -S fr321 -B build321 -G "MSYS Makefiles" \
             -DCMAKE_BUILD_TYPE=MinSizeRel -DARCH=x86_64 -DNO_PKGCFG=ON \
+            -DCMAKE_MAKE_PROGRAM=/usr/bin/make \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
             -DVERSION_COMMIT_COUNT=321 -DVERSION_COMMIT_SHA="$UPSTREAM_SHA" \
             && make -j$(nproc) -C build321) 2>&1 | tee /tmp/cmake321.log || {
@@ -238,7 +243,11 @@ jobs:
             也可手动先运行 serve_keys.ps1，再运行 futurerestore.exe。
           单文件静态 exe，无需额外 DLL。
           EOF
-          7z a -tzip "futurerestore-Build321-FIXED-by-斯蒂芬周.zip" dist/futurerestore
+          if [ -f "/c/Program Files/7-Zip/7z.exe" ]; then
+            "/c/Program Files/7-Zip/7z.exe" a -tzip "futurerestore-Build321-FIXED-by-斯蒂芬周.zip" dist/futurerestore
+          else
+            zip -rq "futurerestore-Build321-FIXED-by-斯蒂芬周.zip" dist/futurerestore
+          fi
           ls -la "futurerestore-Build321-FIXED-by-斯蒂芬周.zip" "futurerestore-Windows-x86_64-v2.0.0-Build_321-FIXED-by-斯蒂芬周.exe"
 
       - name: Create Release
