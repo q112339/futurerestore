@@ -143,6 +143,8 @@ jobs:
           grep -n 'Windows build by 斯蒂芬周' fr321/src/main.cpp
           # upstream CMakeLists 的 -arch ${ARCH} 仅适用于 macOS clang，Windows CLANG64 clang 不接受
           sed -i 's|-arch ${ARCH} ||g' fr321/CMakeLists.txt
+          # 新版 CLANG64 clang 不再传递包含 free() 的头文件，补上 stdlib.h
+          sed -i '1i #include <stdlib.h>' fr321/src/futurerestore.hpp
           set -o pipefail
           (cmake -S fr321 -B build321 -G "Unix Makefiles" \
             -DCMAKE_BUILD_TYPE=MinSizeRel -DARCH=x86_64 -DNO_PKGCFG=ON \
