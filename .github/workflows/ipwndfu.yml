@@ -32,6 +32,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           & .\.github\workflows\scripts\patch_ipwndfu_windows.ps1
+          # chocolatey python2 is 64-bit (AMD64); keep shipped notes in sync with the DLL choice.
+          Get-ChildItem ipwndfu_src\WINDOWS-NOTES.txt, ipwndfu_src\dfu.py | ForEach-Object {
+            $t = [IO.File]::ReadAllText($_.FullName).Replace('32-bit', '64-bit')
+            [IO.File]::WriteAllText($_.FullName, $t, (New-Object System.Text.UTF8Encoding($false)))
+          }
 
       - name: Install Python 2.7
         shell: pwsh
@@ -63,7 +68,7 @@ jobs:
           & $py -m pip install --no-cache-dir "pyinstaller==3.6"
           & $py -m PyInstaller --version
 
-      - name: Fetch libusb Windows DLL (32-bit, matches Python 2.7)
+      - name: Fetch libusb Windows DLL (64-bit, matches Python 2.7 AMD64)
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -77,10 +82,10 @@ jobs:
           Invoke-WebRequest -Uri $asset.browser_download_url -OutFile libusb.7z
           & "C:\Program Files\7-Zip\7z.exe" x libusb.7z -olibusb_ext -y | Select-Object -Last 3
           $all = @(Get-ChildItem libusb_ext -Recurse -Filter libusb-1.0.dll)
-          $dll = $all | Where-Object { $_.FullName -match 'MS32' } | Select-Object -First 1
-          if (-not $dll) { $dll = $all | Where-Object { $_.FullName -match 'MinGW32' } | Select-Object -First 1 }
-          if (-not $dll) { $dll = $all | Where-Object { $_.FullName -notmatch '(MS64|MinGW64|x64)' } | Select-Object -First 1 }
-          if (-not $dll) { throw "32-bit libusb-1.0.dll not found in $($asset.name); candidates: $($all.FullName -join ', ')" }
+          $dll = $all | Where-Object { $_.FullName -match 'MS64' } | Select-Object -First 1
+          if (-not $dll) { $dll = $all | Where-Object { $_.FullName -match 'MinGW64' } | Select-Object -First 1 }
+          if (-not $dll) { $dll = $all | Where-Object { $_.FullName -match '(x64|64)' } | Select-Object -First 1 }
+          if (-not $dll) { throw "64-bit libusb-1.0.dll not found in $($asset.name); candidates: $($all.FullName -join ', ')" }
           Write-Host "dll: $($dll.FullName)"
           New-Item -ItemType Directory -Force -Path libusb_dll | Out-Null
           Get-ChildItem (Split-Path $dll.FullName) -Filter *.dll | ForEach-Object { Copy-Item $_.FullName libusb_dll\$($_.Name) -Force }
@@ -172,7 +177,7 @@ jobs:
           draft: false
           body: |
             ipwndfu Windows build from https://github.com/q112339/ipwndfu (built by GitHub Actions, packaged by 斯蒂芬周).
-            Windows fixes: 32-bit libusb DLL located next to the exe, cdecl backend, --diag diagnostics, checkm8 3x retry, Zadig/SecureROM DFU notes.
+            Windows fixes: libusb DLL located next to the exe (64-bit to match Py2.7), cdecl backend, --diag diagnostics, checkm8 3x retry, Zadig/SecureROM DFU notes.
             Used by `futurerestore ipwndfu ...` inside the futurerestore Windows package.
           files: |
             ipwndfu-win.zip
