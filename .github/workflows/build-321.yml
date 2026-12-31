@@ -140,11 +140,15 @@ jobs:
           sed -i '/printf("Version: " VERSION_RELEASE/i\#ifdef _WIN32\n    SetConsoleOutputCP(CP_UTF8);\n#endif' fr321/src/main.cpp
           sed -i '/printf("Version: " VERSION_RELEASE/a\    printf("Windows build by 斯蒂芬周\\\\n");' fr321/src/main.cpp
           grep -n 'Windows build by 斯蒂芬周' fr321/src/main.cpp
+          # upstream CMakeLists 的 -arch ${ARCH} 仅适用于 macOS clang，Windows CLANG64 clang 不接受
+          sed -i 's|-arch ${ARCH} ||g' fr321/CMakeLists.txt
           set -o pipefail
           (cmake -S fr321 -B build321 -G "Unix Makefiles" \
             -DCMAKE_BUILD_TYPE=MinSizeRel -DARCH=x86_64 -DNO_PKGCFG=ON \
             -DCMAKE_MAKE_PROGRAM=/usr/bin/make \
-            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_C_COMPILER=/clang64/bin/clang.exe \
+            -DCMAKE_CXX_COMPILER=/clang64/bin/clang++.exe \
+            -DCMAKE_RC_COMPILER=/clang64/bin/windres.exe \
             -DVERSION_COMMIT_COUNT=321 -DVERSION_COMMIT_SHA="$UPSTREAM_SHA" \
             && make -j$(nproc) -C build321) 2>&1 | tee /tmp/cmake321.log || {
             echo "::error title=Build_321 cmake failed::$(tail -n 60 /tmp/cmake321.log | tr '\n' ' ' | cut -c1-3000)"
