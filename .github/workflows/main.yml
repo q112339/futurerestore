@@ -338,22 +338,6 @@ jobs:
       # ============================================================
       # 主工程编译
       # ============================================================
-      - name: Download dependencies
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          get_latest_release() { url="https://api.github.com/repos/$1/releases/latest"; curl --silent --header "authorization: Bearer $GITHUB_TOKEN" "${url}" | jq .tag_name | tr -d '"'; }
-          mkdir -p depdir && cd depdir && mkdir -p "$BUILDROOT"
-          IFS=',' read -r -a deparray <<< "$GIT_DEPENDENCIES"
-          for d in "${deparray[@]}"; do
-            dep=$d; if ! echo "${dep}" | grep -q '/'; then dep=tihmstar/${dep}; fi
-            tag=$(get_latest_release "${dep}")
-            if [ "$tag" == "null" ] || [ -z "$tag" ]; then continue; fi
-            wget "https://github.com/${dep}/releases/download/$tag/$BUILDROOT.zip" || continue
-            unzip -o -u "$BUILDROOT.zip" && rm -f "$BUILDROOT.zip"
-          done
-          (cd "$BUILDROOT" && tar -cpv . | tar -xkpvC /) && cd .. && rm -rf depdir
-
       - name: Prepre buildroot
         run: mkdir -p "$BUILDROOT"
 
@@ -375,17 +359,15 @@ jobs:
           export CFLAGS="-I/ucrt64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L/ucrt64/lib -lws2_32 -lwsock32"
           export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH}"
-          # 优先全静态链接：生成的 futurerestore.exe 不依赖任何 MSYS2 DLL，可单独拷走运行
+          # 优先全静态链接：libtool 只把 -all-static 传给链接器（-static 会被 libtool 吞掉，产物仍是动态 exe）
           STATIC_LIBS=""
           for pkg in libcurl libzip libssl libcrypto zlib libfragmentzip libgeneral; do
             STATIC_LIBS="$STATIC_LIBS $(pkg-config --static --libs $pkg 2>/dev/null || true)"
           done
           STATIC_LIBS=$(echo $STATIC_LIBS)
           echo "static pkg-config libs: ${STATIC_LIBS}"
-          if make -j$(nproc) LDFLAGS="$LDFLAGS -static" LIBS="$STATIC_LIBS -lws2_32 -lwsock32" > /tmp/main_make_static.log 2>&1 || make LDFLAGS="$LDFLAGS -static" LIBS="$STATIC_LIBS -lws2_32 -lwsock32" >> /tmp/main_make_static.log 2>&1; then
-            echo "FR_STATIC=1" >> $GITHUB_ENV
-            echo "static link OK"
-            tail -n 12 /tmp/main_make_static.log
+          if make -j$(nproc) LDFLAGS="$LDFLAGS -all-static" LIBS="$STATIC_LIBS -lws2_32 -lwsock32" > /tmp/main_make_static.log 2>&1 || make LDFLAGS="$LDFLAGS -all-static" LIBS="$STATIC_LIBS -lws2_32 -lwsock32" >> /tmp/main_make_static.log 2>&1; then
+            echo "static link build OK"
           else
             echo "::warning title=static link failed, falling back to dynamic::$(grep -E 'undefined reference|cannot find|error:|Error ' /tmp/main_make_static.log | head -n 8 | tr '\n' ' ' | cut -c1-1200)"
             rm -f futurerestore/futurerestore futurerestore/futurerestore.exe
@@ -393,9 +375,21 @@ jobs:
               echo "::error title=main make failed::$(tail -n 45 /tmp/main_make.log | tr '\n' ' ' | cut -c1-3000)"
               exit 1
             }
-            echo "FR_STATIC=0" >> $GITHUB_ENV
           fi
           ls -la futurerestore/futurerestore.exe 2>/dev/null || ls -la futurerestore/futurerestore
+          # 用 objdump 看真实导入表：只有系统 DLL 才算真正独立，可单独拷走运行
+          if [ -f futurerestore/futurerestore.exe ]; then
+            echo "--- futurerestore.exe imported DLLs ---"
+            objdump -p futurerestore/futurerestore.exe | awk '/DLL Name:/{print $3}' | sort -u
+            NON_SYS=$(objdump -p futurerestore/futurerestore.exe | awk '/DLL Name:/{print $3}' | sort -u | grep -viE '^(kernel32|user32|advapi32|gdi32|ws2_32|wsock32|msvcrt|ucrtbase|ntdll|shell32|ole32|crypt32|bcrypt|secur32|iphlpapi|setupapi|wldap32|shlwapi|winmm|oleaut32|psapi|dbghelp|version|mpr|userenv|netapi32|rpcrt4|imm32|normaliz|wininet|comctl32|oleacc|dwmapi|uxtheme|api-ms-win-.*|ext-ms-win-.*)\.dll$' || true)
+            if [ -z "$NON_SYS" ]; then
+              echo "FR_STATIC=1" >> $GITHUB_ENV
+              echo "futurerestore.exe is fully static (system DLLs only)"
+            else
+              echo "FR_STATIC=0" >> $GITHUB_ENV
+              echo "futurerestore.exe still depends on: $NON_SYS"
+            fi
+          fi
 
       - name: Make install
         run: |
@@ -415,10 +409,15 @@ jobs:
           BIN="$BUILDROOT/ucrt64/bin"
           mkdir -p "$BIN"
           ls -la "$BIN"
-          if [ "${FR_STATIC:-0}" = "1" ]; then
-            echo "futurerestore.exe is statically linked: skipping runtime DLL bundling"
+          EXE="$BIN/futurerestore.exe"
+          [ -f "$EXE" ] || EXE="/ucrt64/bin/futurerestore.exe"
+          SYS_RE='^(kernel32|user32|advapi32|gdi32|ws2_32|wsock32|msvcrt|ucrtbase|ntdll|shell32|ole32|crypt32|bcrypt|secur32|iphlpapi|setupapi|wldap32|shlwapi|winmm|oleaut32|psapi|dbghelp|version|mpr|userenv|netapi32|rpcrt4|imm32|normaliz|wininet|comctl32|oleacc|dwmapi|uxtheme|api-ms-win-.*|ext-ms-win-.*)\.dll$'
+          NON_SYS=$(objdump -p "$EXE" | awk '/DLL Name:/{print $3}' | sort -u | grep -viE "$SYS_RE" || true)
+          if [ -z "$NON_SYS" ]; then
+            echo "futurerestore.exe imports only system DLLs: no runtime DLLs required"
             exit 0
           fi
+          echo "needs runtime DLLs: $NON_SYS"
           collect() {
             ldd "$1" 2>/dev/null | awk '/=>/ {print $3}' | grep -E '^/(ucrt64|mingw64|usr)/' | sort -u | while read -r dll; do
               [ -f "$dll" ] || continue
@@ -428,28 +427,36 @@ jobs:
             done
           }
           if command -v ldd >/dev/null 2>&1; then
-            collect "$BIN/futurerestore.exe"
+            collect "$EXE"
             collect /ucrt64/bin/futurerestore.exe
-            for f in "$BIN"/*.dll; do [ -f "$f" ] && collect "$f"; done
-          else
-            echo "::warning title=ldd unavailable::falling back to glob copy of runtime DLLs"
           fi
-          # 兜底：按名称把 UCRT64 运行时依赖一并收进 ucrt64/bin（ldd 不可用或漏项时）
+          # 兜底：按名称把 UCRT64 运行时依赖一并收进 ucrt64/bin（补齐间接依赖）
           for pat in libcrypto- libssl- libcurl- libfragmentzip- libgeneral- libgcc_s libstdc++ libwinpthread libz- libzip libzstd liblzma libbz2 libbrotli libnghttp2 libidn2 libpsl libssh2 libcares libiconv libintl libunistring liblzfse libplist libimobiledevice libirecovery libusbmuxd libtatsu libusb-1.0 libinsn libpatchfinder libtsschecker libjssy libxpwn libimg; do
             for f in /ucrt64/bin/${pat}*.dll; do
               [ -f "$f" ] && cp -f "$f" "$BIN/"
             done
           done
+          # 多轮递归补齐间接依赖
+          for round in 1 2 3; do
+            for f in "$BIN"/*.dll; do [ -f "$f" ] && collect "$f"; done
+          done
           count=$(ls "$BIN"/*.dll 2>/dev/null | wc -l)
           echo "bundled dll count: $count"
-          ls -la "$BIN"
-          if [ "$count" -lt 5 ]; then
-            echo "::error title=missing runtime DLLs::only $count dlls collected into $BIN"
+          MISSING=""
+          for d in $NON_SYS; do
+            [ -f "$BIN/$d" ] || MISSING="$MISSING $d"
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::error title=missing runtime DLLs::futurerestore.exe needs:$MISSING (bundled: $count, dir $BIN)"
             exit 1
           fi
+          echo "all imported runtime DLLs present in $BIN"
 
       # ============================================================
-      # 集成 Odysseus Windows 工具：基带缝合 + 自制固件 + 三源自动切换下载
+      # 集成捆绑工具：
+      #   odysseus-win-tools (Odysseus 基带缝合/自制固件 + 三源下载脚本)
+      #   ipwndfu-win        (单独 workflow 编译的 ipwndfu Windows 版)
+      #   kreloaded-win      (kReloaded 工具包，Odysseus 不可用时的备用方案)
       # ============================================================
       - name: Bundle Odysseus Windows tools
         run: |
@@ -457,6 +464,36 @@ jobs:
           curl -sL --retry 3 -o odysseus-win-tools.zip "https://github.com/q112339/futurerestore/releases/download/odysseus-win-tools/odysseus-win-tools.zip"
           unzip -q -o odysseus-win-tools.zip -d "$BUILDROOT"
           rm -f odysseus-win-tools.zip
+
+      - name: Bundle ipwndfu Windows build
+        run: |
+          set -x
+          mkdir -p "$BUILDROOT/tools" _ext_ipwndfu
+          curl -sL --retry 3 -o ipwndfu-win.zip "https://github.com/q112339/futurerestore/releases/download/ipwndfu-win/ipwndfu-win.zip"
+          unzip -q -o ipwndfu-win.zip -d _ext_ipwndfu
+          rm -rf "$BUILDROOT/tools/ipwndfu"
+          if [ -d _ext_ipwndfu/ipwndfu ]; then
+            mv _ext_ipwndfu/ipwndfu "$BUILDROOT/tools/ipwndfu"
+          else
+            mkdir -p "$BUILDROOT/tools/ipwndfu" && cp -a _ext_ipwndfu/. "$BUILDROOT/tools/ipwndfu/"
+          fi
+          rm -rf _ext_ipwndfu ipwndfu-win.zip
+          ls -la "$BUILDROOT/tools/ipwndfu" | head -20
+
+      - name: Bundle kReloaded toolkit
+        run: |
+          set -x
+          mkdir -p "$BUILDROOT/tools" _ext_kreloaded
+          curl -sL --retry 3 -o kreloaded-win.zip "https://github.com/q112339/futurerestore/releases/download/kreloaded-win/kreloaded-win.zip"
+          unzip -q -o kreloaded-win.zip -d _ext_kreloaded
+          rm -rf "$BUILDROOT/tools/kreloaded"
+          if [ -d _ext_kreloaded/kreloaded ]; then
+            mv _ext_kreloaded/kreloaded "$BUILDROOT/tools/kreloaded"
+          else
+            mkdir -p "$BUILDROOT/tools/kreloaded" && cp -a _ext_kreloaded/. "$BUILDROOT/tools/kreloaded/"
+          fi
+          rm -rf _ext_kreloaded kreloaded-win.zip
+          ls -la "$BUILDROOT/tools/kreloaded" | head -20
 
       - uses: actions/upload-artifact@v4
         with:
@@ -542,7 +579,15 @@ jobs:
           body: |
             futurerestore Windows 编译版 v${{ env.FR_VERSION }} — by 斯蒂芬周
 
-            解压后仅有一个 futurerestore 文件夹：ucrt64\bin\futurerestore.exe、Odysseus 工具、下载/缝合脚本与说明全部在内。
+            解压后仅有一个 futurerestore 文件夹：ucrt64\bin\futurerestore.exe 及全部运行库、Odysseus 工具、ipwndfu、kReloaded、下载/缝合脚本与说明全部在内。
+
+            内置子命令（futurerestore.exe 直接调用，可单独选择使用哪套工具）：
+              futurerestore odysseus [参数...]           Odysseus 基带缝合 / 自制固件 / 恢复
+              futurerestore download-firmware [参数...]  IPSW / 基带 / 清单 三源自动切换下载
+              futurerestore ipwndfu [参数...]            ipwndfu Windows 版（checkm8 / limera1n / SHAtter / alloc8）
+              futurerestore kreloaded [参数...]          kReloaded 工具包（kLoader / pwnediBSS / bundles）
+              futurerestore tools                        查看内置工具状态
+              不带子命令                                futurerestore 本体恢复功能
 
             ${{ env.COMMIT_MSG }}
           files: |

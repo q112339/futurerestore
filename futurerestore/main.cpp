@@ -30,6 +30,171 @@ extern "C" __declspec(dllimport) int __stdcall SetConsoleOutputCP(unsigned int);
 #endif
 #endif
 
+
+#ifdef _WIN32
+#include <windows.h>
+
+#include <ctype.h>
+
+static std::string frExeDir(void) {
+    char buf[MAX_PATH] = { 0 };
+    DWORD n = GetModuleFileNameA(NULL, buf, MAX_PATH);
+    std::string p(buf, n > 0 ? (size_t)n : 0);
+    size_t pos = p.find_last_of("\\/");
+    return pos == std::string::npos ? std::string(".") : p.substr(0, pos);
+}
+
+static bool frIsFile(const std::string &p) {
+    DWORD a = GetFileAttributesA(p.c_str());
+    return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static std::string frQuoteArg(const std::string &s) {
+    std::string out = "\"";
+    for (size_t i = 0; i < s.size(); i++) {
+        char c = s[i];
+        if (c == '"') out += "\\\"";
+        else out += c;
+    }
+    out += "\"";
+    return out;
+}
+
+static std::string frDirOf(const std::string &p) {
+    size_t pos = p.find_last_of("\\/");
+    return pos == std::string::npos ? std::string(".") : p.substr(0, pos);
+}
+
+static int frRun(const std::string &cmdline, const std::string &workdir) {
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    ZeroMemory(&si, sizeof(si));
+    ZeroMemory(&pi, sizeof(pi));
+    si.cb = sizeof(si);
+    std::vector<char> buf(cmdline.begin(), cmdline.end());
+    buf.push_back('\0');
+    if (!CreateProcessA(NULL, &buf[0], NULL, NULL, TRUE, 0, NULL,
+                        workdir.empty() ? NULL : workdir.c_str(), &si, &pi)) {
+        fprintf(stderr, "error: launch failed (%lu): %s\n", (unsigned long)GetLastError(), cmdline.c_str());
+        return 127;
+    }
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 0;
+    if (!GetExitCodeProcess(pi.hProcess, &code)) code = 1;
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    return (int)code;
+}
+
+// search relative path under exe dir and common parent roots (ucrt64\bin layout and flat layout)
+static bool frFindTool(const std::string &rel, std::string &found) {
+    std::string base = frExeDir();
+    std::string roots[4];
+    roots[0] = base;
+    roots[1] = base + "\\..\\..";
+    roots[2] = base + "\\..";
+    roots[3] = base + "\\..\\..\\..";
+    for (int i = 0; i < 4; i++) {
+        std::string cand = roots[i] + "\\" + rel;
+        if (frIsFile(cand)) { found = cand; return true; }
+    }
+    return false;
+}
+
+static int frLaunch(const std::string &tool, int argc, const char *argv[], int firstArg) {
+    std::string ext;
+    size_t dot = tool.find_last_of('.');
+    if (dot != std::string::npos) ext = tool.substr(dot);
+    for (size_t i = 0; i < ext.size(); i++) ext[i] = (char)tolower((unsigned char)ext[i]);
+
+    std::string cmdline;
+    if (ext == ".ps1") {
+        cmdline = "power" "shell.exe -NoProfile -ExecutionPolicy Bypass -File " + frQuoteArg(tool);
+    } else if (ext == ".bat" || ext == ".cmd") {
+        cmdline = "cmd.exe /s /c \"" + frQuoteArg(tool);
+        for (int i = firstArg; i < argc; i++) cmdline += " " + frQuoteArg(argv[i]);
+        cmdline += "\"";
+        return frRun(cmdline, frDirOf(tool));
+    } else {
+        cmdline = frQuoteArg(tool);
+    }
+    for (int i = firstArg; i < argc; i++) cmdline += " " + frQuoteArg(argv[i]);
+    return frRun(cmdline, frDirOf(tool));
+}
+
+static int frToolDispatch(int argc, const char *argv[], int &handled) {
+    handled = 0;
+    if (argc < 2) return 0;
+    std::string sub = argv[1];
+    for (size_t i = 0; i < sub.size(); i++) sub[i] = (char)tolower((unsigned char)sub[i]);
+    if (sub == "tools" || sub == "help-tools" || sub == "--tools" || sub == "-tools") sub = "tools";
+    else if (sub == "odysseus" || sub == "odysseus-stitch" || sub == "stitch" || sub == "custom-ipsw") sub = "odysseus";
+    else if (sub == "ipwndfu" || sub == "pwn" || sub == "checkm8") sub = "ipwndfu";
+    else if (sub == "kreloaded" || sub == "kloader" || sub == "kdfu") sub = "kreloaded";
+    else if (sub == "download-firmware" || sub == "download_firmware" || sub == "dl" || sub == "firmware") sub = "download-firmware";
+    else return 0;
+    handled = 1;
+
+    if (sub == "tools") {
+        struct { const char *name; const char *rel; const char *desc; } tab[] = {
+            { "odysseus", "tools\\odysseus_stitch.ps1", "Odysseus baseband stitch / custom IPSW / restore (equivalent to OneKey.bat)" },
+            { "download-firmware", "tools\\download_firmware.ps1", "IPSW / baseband / BuildManifest downloader (3 mirrors auto failover)" },
+            { "ipwndfu", "tools\\ipwndfu\\ipwndfu.exe", "ipwndfu Windows build (checkm8 / limera1n / SHAtter / alloc8 ...)" },
+            { "kreloaded", "tools\\kreloaded\\kreloaded.bat", "kReloaded toolkit (kLoader + OTA blob + pwnediBSS bundles)" },
+        };
+        printf("futurerestore sub-commands (Windows build by \xe6\x96\xaf\xe8\x92\x82\xe8\x8a\xac\xe5\x91\xa8):\n");
+        for (int i = 0; i < 4; i++) {
+            std::string p;
+            bool ok = frFindTool(tab[i].rel, p);
+            printf("  %-18s [%s]  %s\n", tab[i].name, ok ? "OK" : "missing", tab[i].desc);
+            printf("      %s\n", ok ? p.c_str() : tab[i].rel);
+        }
+        printf("\nUsage: futurerestore <sub-command> [args...]\n");
+        return 0;
+    }
+
+    std::string tool;
+    if (sub == "odysseus") {
+        if (argc < 3) {
+            // no arguments: open the interactive menu shipped with the package
+            if (frFindTool("OneKey.bat", tool)) {
+                printf("futurerestore: launching Odysseus menu: %s\n", tool.c_str());
+                return frLaunch(tool, argc, argv, argc);
+            }
+            if (frFindTool("tools\\odysseus_stitch.ps1", tool)) {
+                printf("futurerestore: Odysseus stitch usage:\n");
+                return frLaunch(tool, argc, argv, argc);
+            }
+        } else if (frFindTool("tools\\odysseus_stitch.ps1", tool)) {
+            printf("futurerestore: launching Odysseus stitch: %s\n", tool.c_str());
+            return frLaunch(tool, argc, argv, 2);
+        }
+    } else if (sub == "download-firmware") {
+        if (frFindTool("tools\\download_firmware.ps1", tool)) {
+            printf("futurerestore: launching firmware downloader: %s\n", tool.c_str());
+            return frLaunch(tool, argc, argv, 2);
+        }
+    } else if (sub == "ipwndfu") {
+        if (frFindTool("tools\\ipwndfu\\ipwndfu.exe", tool) || frFindTool("ipwndfu\\ipwndfu.exe", tool)) {
+            printf("futurerestore: launching ipwndfu: %s\n", tool.c_str());
+            return frLaunch(tool, argc, argv, 2);
+        }
+        if (frFindTool("tools\\ipwndfu\\ipwndfu.bat", tool)) {
+            printf("futurerestore: launching ipwndfu: %s\n", tool.c_str());
+            return frLaunch(tool, argc, argv, 2);
+        }
+    } else if (sub == "kreloaded") {
+        if (frFindTool("tools\\kreloaded\\kreloaded.bat", tool) || frFindTool("tools\\kreloaded\\kreloaded.exe", tool)) {
+            printf("futurerestore: launching kReloaded toolkit: %s\n", tool.c_str());
+            return frLaunch(tool, argc, argv, 2);
+        }
+    }
+    fprintf(stderr, "error: bundled tool '%s' not found in this package.\n", sub.c_str());
+    fprintf(stderr, "Run 'futurerestore tools' to list available bundled tools.\n");
+    return 2;
+}
+#endif
+
 extern int idevicerestore_debug;
 
 static struct option longopts[] = {
@@ -68,6 +233,13 @@ void cmd_help(){
             "Usage: futurerestore [OPTIONS] IPSW\n"
             "Allows restoring to non-matching firmware with custom SEP+baseband\n"
             "Windows build by 斯蒂芬周\n"
+            "\nBundled tools (pick one by passing it as the first argument):\n"
+            "  futurerestore odysseus [args...]\t\tCustom IPSW / baseband stitch / restore (Odysseus)\n"
+            "  futurerestore download-firmware [args...]\tIPSW / baseband / manifest downloader (3 mirrors)\n"
+            "  futurerestore ipwndfu [args...]\t\tRun bundled ipwndfu (checkm8 / limera1n / SHAtter / alloc8)\n"
+            "  futurerestore kreloaded [args...]\t\tRun bundled kReloaded toolkit (kLoader / pwnediBSS)\n"
+            "  futurerestore tools\t\t\t\tList bundled tools and their status\n"
+            "  (run with no sub-command to use futurerestore itself for restoring)\n"
             "\nGeneral options:\n"
             "  -d, --debug\t\t\t\tShow all code, use to save a log for debug testing\n"
             "  -e, --ecid\t\t\t\tSet device ECID\n"
@@ -107,10 +279,15 @@ using namespace tihmstar;
 
 MAINFUNCTION
 int main_r(int argc, const char * argv[]) {
-    info("%s", VERSION_STRING);
 #ifdef _WIN32
     SetConsoleOutputCP(65001);
+    {
+        int handled = 0;
+        int subrc = frToolDispatch(argc, argv, handled);
+        if (handled) return subrc;
+    }
 #endif
+    info("%s", VERSION_STRING);
     info("Windows build by 斯蒂芬周");
     
     if (ra1nsn0w::loadPlugins()) {
