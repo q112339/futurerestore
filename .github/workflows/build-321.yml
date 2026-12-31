@@ -1,1 +1,276 @@
-bmFtZTogQnVpbGQgV2luZG93cyB2Mi4wLjAgQnVpbGQgMzIxIChmaXggLTIyICsgZmlybXdhcmUga2V5cywgYnkg5pav6JKC6Iqs5ZGoKQoKb246CiAgd29ya2Zsb3dfZGlzcGF0Y2g6CgpwZXJtaXNzaW9uczoKICBjb250ZW50czogd3JpdGUKCmpvYnM6CiAgYnVpbGQtd2luZG93czoKICAgIHJ1bnMtb246IHdpbmRvd3MtbGF0ZXN0CiAgICBkZWZhdWx0czoKICAgICAgcnVuOgogICAgICAgIHNoZWxsOiBtc3lzMiB7MH0KICAgIGVudjoKICAgICAgVVBTVFJFQU1fU0hBOiAyMmE1ZDg5YmRlYzZlMWM0NDEwMTJkNjM4MjIxODRjOTM1MzBiN2U1CiAgICAgIExJQklQQVRDSEVSX1NIQTogY2IxMGQ5NzNkMGFmNzhjYzU1MDIwZDRjZjExODdjMjhmYWQwZjJhMAogICAgICBERVBTX1VSTDogaHR0cHM6Ly9jZG4uY3J5cHRpaWlpYy5jb20vZGVwcy9zdGF0aWMvV2luZG93cy94ODZfNjQvV2luZG93c194ODZfNjRfUmVsZWFzZV9MYXRlc3QudGFyLnpzdAoKICAgIHN0ZXBzOgogICAgICAtIHVzZXM6IGFjdGlvbnMvY2hlY2tvdXRAdjQKCiAgICAgIC0gbmFtZTogU2V0dXAgTVNZUzIgKENMQU5HNjQpCiAgICAgICAgdXNlczogbXN5czIvc2V0dXAtbXN5czJAdjIKICAgICAgICB3aXRoOgogICAgICAgICAgbXN5c3RlbTogQ0xBTkc2NAogICAgICAgICAgdXBkYXRlOiB0cnVlCiAgICAgICAgICBpbnN0YWxsOiA+LQogICAgICAgICAgICBiYXNlLWRldmVsCiAgICAgICAgICAgIGdpdAogICAgICAgICAgICBhdXRvY29uZgogICAgICAgICAgICBhdXRvbWFrZQogICAgICAgICAgICBsaWJ0b29sCiAgICAgICAgICAgIHBrZ2NvbmYKICAgICAgICAgICAgY21ha2UKICAgICAgICAgICAgY2xhbmcKICAgICAgICAgICAgbWFrZQogICAgICAgICAgICB3Z2V0CiAgICAgICAgICAgIHVuemlwCiAgICAgICAgICAgIHpzdGQKICAgICAgICAgICAgbWluZ3ctdzY0LWNsYW5nLXg4Nl82NC1saWJwbmcKICAgICAgICAgICAgbWluZ3ctdzY0LWNsYW5nLXg4Nl82NC1saWJ1c2IKICAgICAgICAgICAgbWluZ3ctdzY0LWNsYW5nLXg4Nl82NC1iemlwMgogICAgICAgICAgICBtaW5ndy13NjQtY2xhbmcteDg2XzY0LXh6CiAgICAgICAgICAgIG1pbmd3LXc2NC1jbGFuZy14ODZfNjQtemxpYgogICAgICAgICAgICBtaW5ndy13NjQtY2xhbmcteDg2XzY0LW9wZW5zc2wKCiAgICAgICMg5Z+65YeG77yaY3J5cHRpaWlpYyDnmoQgQnVpbGRfMzIxIOa6kOegge+8iGZ1dHVyZXJlc3RvcmUvZnV0dXJlcmVzdG9yZSBAIDIyYTVkODli77yJCiAgICAgICMg5LiO5YW25a6Y5pa56aKE57yW6K+R6Z2Z5oCB5L6d6LWW5YyF77yM5L+d6K+B5LiOIEJ1aWxkXzMyMS1SRUxFQVNFLmV4ZSDlrozlhajlkIzmupAKICAgICAgLSBuYW1lOiBGZXRjaCBCdWlsZF8zMjEgc291cmNlIGFuZCBvZmZpY2lhbCBzdGF0aWMgZGVwcwogICAgICAgIHJ1bjogfAogICAgICAgICAgc2V0IC1ldXhvIHBpcGVmYWlsCiAgICAgICAgICBnaXQgY2xvbmUgaHR0cHM6Ly9naXRodWIuY29tL2Z1dHVyZXJlc3RvcmUvZnV0dXJlcmVzdG9yZS5naXQgZnIzMjEKICAgICAgICAgIGNkIGZyMzIxCiAgICAgICAgICBnaXQgY2hlY2tvdXQgIiRVUFNUUkVBTV9TSEEiCiAgICAgICAgICBnaXQgc3VibW9kdWxlIHVwZGF0ZSAtLWluaXQgLS1yZWN1cnNpdmUKICAgICAgICAgIGNkIC4uCiAgICAgICAgICBta2RpciAtcCBkZXBfcm9vdAogICAgICAgICAgY3VybCAtZnNTTCAiJERFUFNfVVJMIiAtbyBkZXBzLnRhci56c3QKICAgICAgICAgIHRhciAtLXpzdGQgLXhmIGRlcHMudGFyLnpzdCAtQyBkZXBfcm9vdAogICAgICAgICAgcm0gLWYgZGVwcy50YXIuenN0CiAgICAgICAgICBERVBfQUJTPSIkKHB3ZCkvZGVwX3Jvb3QiCiAgICAgICAgICBmb3IgcGMgaW4gZGVwX3Jvb3QvbGliL3BrZ2NvbmZpZy8qLnBjOyBkbwogICAgICAgICAgICBzZWQgLWkgInN8XnByZWZpeD0uKnxwcmVmaXg9JHtERVBfQUJTfXw7IHN8XmxpYmRpcj0uKnxsaWJkaXI9JHtERVBfQUJTfS9saWJ8OyBzfF5pbmNsdWRlZGlyPS4qfGluY2x1ZGVkaXI9JHtERVBfQUJTfS9pbmNsdWRlfCIgIiRwYyIKICAgICAgICAgIGRvbmUKICAgICAgICAgIGxzIC1sYSBkZXBfcm9vdC9saWIgfCBoZWFkIC0zMAoKICAgICAgIyBCVUcgMSDkv67lpI3vvJotMjLvvIhsaWJmcmFnbWVudHppcCDkuIvovb0gSVBTVyDml7YgVExTIOivgeS5puagoemqjOWksei0pe+8iQogICAgICAjIOS4juaXouacieS4u+W3peS9nOa1geS4gOiHtOeahOS/ruWkje+8muWFs+mXrSBsaWJmcmFnbWVudHppcCDlhoUgY3VybCDnmoQgUGVlci9Ib3N0IOagoemqjAogICAgICAtIG5hbWU6IEZpeCAxICgtMjIgVExTKSByZWJ1aWxkIGxpYmZyYWdtZW50emlwLmEKICAgICAgICBydW46IHwKICAgICAgICAgIHNldCAtZXV4byBwaXBlZmFpbAogICAgICAgICAgZXhwb3J0IFBLR19DT05GSUdfUEFUSD0iJFBXRC9kZXBfcm9vdC9saWIvcGtnY29uZmlnOi9jbGFuZzY0L2xpYi9wa2djb25maWc6L2NsYW5nNjQvc2hhcmUvcGtnY29uZmlnIgogICAgICAgICAgZXhwb3J0IENGTEFHUz0iLUkkUFdEL2RlcF9yb290L2luY2x1ZGUgLUkvY2xhbmc2NC9pbmNsdWRlIC1EX1dJTjMyX1dJTk5UPTB4MDYwMSIKICAgICAgICAgIGV4cG9ydCBMREZMQUdTPSItTCRQV0QvZGVwX3Jvb3QvbGliIC1ML2NsYW5nNjQvbGliIC1sd3MyXzMyIC1sd3NvY2szMiIKICAgICAgICAgIGV4cG9ydCBDQz1jbGFuZyBDWFg9Y2xhbmcrKwogICAgICAgICAgcm0gLXJmIGxpYmZyYWdtZW50emlwICYmIGdpdCBjbG9uZSBodHRwczovL2dpdGh1Yi5jb20vdGlobXN0YXIvbGliZnJhZ21lbnR6aXAuZ2l0CiAgICAgICAgICBjZCBsaWJmcmFnbWVudHppcAogICAgICAgICAgVEFSR0VUX0M9JChncmVwIC1ybCAiQ1VSTE9QVF9DT05ORUNUVElNRU9VVCIgLS1pbmNsdWRlPSIqLmMiIC4gfCBoZWFkIC1uIDEpCiAgICAgICAgICB0ZXN0IC1uICIkVEFSR0VUX0MiCiAgICAgICAgICBpZiAhIGdyZXAgLXEgIkNVUkxPUFRfU1NMX1ZFUklGWVBFRVIiICIkVEFSR0VUX0MiOyB0aGVuCiAgICAgICAgICAgIHBlcmwgLTBwaSAtZSAncy8oXHMqY3VybF9lYXN5X3NldG9wdFxzKlwoXHMqaW5mby0+bWN1cmxccyosXHMqQ1VSTE9QVF9DT05ORUNUVElNRU9VVFteO10qOykvXG4gICAgICAgIGN1cmxfZWFzeV9zZXRvcHQoaW5mby0+bWN1cmwsIENVUkxPUFRfU1NMX1ZFUklGWVBFRVIsIDBMKTtcbiAgICAgICAgY3VybF9lYXN5X3NldG9wdChpbmZvLT5tY3VybCwgQ1VSTE9QVF9TU0xfVkVSSUZZSE9TVCwgMEwpO1xuJDEvZycgIiRUQVJHRVRfQyIKICAgICAgICAgIGZpCiAgICAgICAgICBncmVwIC1uICJDVVJMT1BUX1NTTF9WRVJJRlkiICIkVEFSR0VUX0MiCiAgICAgICAgICBta2RpciAtcCBtNCAmJiB0b3VjaCBBVVRIT1JTIENoYW5nZUxvZyBORVdTIFJFQURNRQogICAgICAgICAgLi9hdXRvZ2VuLnNoIC0tcHJlZml4PSIkUFdELy4uL2RlcF9yb290IiAtLWVuYWJsZS1zdGF0aWMgLS1kaXNhYmxlLXNoYXJlZAogICAgICAgICAgLi9jb25maWd1cmUgLS1wcmVmaXg9IiRQV0QvLi4vZGVwX3Jvb3QiIC0tZW5hYmxlLXN0YXRpYyAtLWRpc2FibGUtc2hhcmVkCiAgICAgICAgICBtYWtlIC1qJChucHJvYykKICAgICAgICAgIG1ha2UgaW5zdGFsbAogICAgICAgICAgY2QgLi4KICAgICAgICAgIGxzIC1sYSBkZXBfcm9vdC9saWIvbGliZnJhZ21lbnR6aXAuYQoKICAgICAgIyBCVUcgMiDkv67lpI3vvJrpmY3nuqfmiYDpnIDlm7rku7bop6Plr4Yga2V5IOWkseaViO+8iGFwaS5tMXN0YS54eXog5bey5pegIEROU+OAgQogICAgICAjIGZpcm13YXJlLWtleXMuaXBzdy5tZSDov5Tlm57nqbrvvInihpIg5YWo6YOo5pS56LWw6ZqP5YyF5pys5Zyw5a+G6ZKl5pyN5YqhIDEyNy4wLjAuMTo4ODg4CiAgICAgIC0gbmFtZTogRml4IDIgKGZpcm13YXJlIGtleXMpIHJlYnVpbGQgbGliaXBhdGNoZXIuYQogICAgICAgIHJ1bjogfAogICAgICAgICAgc2V0IC1ldXhvIHBpcGVmYWlsCiAgICAgICAgICBleHBvcnQgUEtHX0NPTkZJR19QQVRIPSIkUFdEL2RlcF9yb290L2xpYi9wa2djb25maWc6L2NsYW5nNjQvbGliL3BrZ2NvbmZpZzovY2xhbmc2NC9zaGFyZS9wa2djb25maWciCiAgICAgICAgICBleHBvcnQgQ0ZMQUdTPSItSSRQV0QvZGVwX3Jvb3QvaW5jbHVkZSAtSS9jbGFuZzY0L2luY2x1ZGUgLURfV0lOMzJfV0lOTlQ9MHgwNjAxIgogICAgICAgICAgZXhwb3J0IExERkxBR1M9Ii1MJFBXRC9kZXBfcm9vdC9saWIgLUwvY2xhbmc2NC9saWIgLWx3czJfMzIgLWx3c29jazMyIgogICAgICAgICAgZXhwb3J0IENDPWNsYW5nIENYWD1jbGFuZysrCiAgICAgICAgICBybSAtcmYgbGliaXBhdGNoZXIgJiYgZ2l0IGNsb25lIGh0dHBzOi8vZ2l0aHViLmNvbS9DcnlwdGlpaWljL2xpYmlwYXRjaGVyLmdpdAogICAgICAgICAgY2QgbGliaXBhdGNoZXIKICAgICAgICAgIGdpdCBjaGVja291dCAiJExJQklQQVRDSEVSX1NIQSIKICAgICAgICAgIGdpdCBzdWJtb2R1bGUgdXBkYXRlIC0taW5pdCAtLXJlY3Vyc2l2ZQogICAgICAgICAgbWtkaXIgLXAgbTQgJiYgdG91Y2ggQVVUSE9SUyBDaGFuZ2VMb2cgTkVXUyBSRUFETUUKICAgICAgICAgIGdpdCBjb25maWcgdXNlci5lbWFpbCAiY2lAZ2l0aHViLmNvbSIgJiYgZ2l0IGNvbmZpZyB1c2VyLm5hbWUgIkNJIgogICAgICAgICAgQ09VTlQ9JChnaXQgcmV2LWxpc3QgLS1jb3VudCBIRUFEKQogICAgICAgICAgaWYgWyAiJENPVU5UIiAtbHQgOTEgXTsgdGhlbgogICAgICAgICAgICBmb3IgaSBpbiAkKHNlcSAkQ09VTlQgOTApOyBkbyBnaXQgY29tbWl0IC0tYWxsb3ctZW1wdHkgLW0gImJ1bXAgJGkiID4vZGV2L251bGw7IGRvbmUKICAgICAgICAgIGZpCiAgICAgICAgICBweXRob24gLSA8PCdQWScKICAgICAgICAgIHAgPSAnbGliaXBhdGNoZXIvbGliaXBhdGNoZXIuY3BwJwogICAgICAgICAgcyA9IG9wZW4ocCwgZW5jb2Rpbmc9J3V0Zi04JykucmVhZCgpCiAgICAgICAgICBzID0gcy5yZXBsYWNlKCdodHRwczovL2FwaS5tMXN0YS54eXovd2lraXByb3h5LycsICdodHRwOi8vMTI3LjAuMC4xOjg4ODgvZmlybXdhcmUvJykKICAgICAgICAgIHMgPSBzLnJlcGxhY2UoJyJsb2NhbGhvc3Q6ODg4OC9maXJtd2FyZS8iJywgJyJodHRwOi8vMTI3LjAuMC4xOjg4ODgvZmlybXdhcmUvIicpCiAgICAgICAgICBzID0gcy5yZXBsYWNlKCcibG9jYWxob3N0Ojg4ODgvZGV2aWNlLyInLCAnImh0dHA6Ly8xMjcuMC4wLjE6ODg4OC9kZXZpY2UvIicpCiAgICAgICAgICBzID0gcy5yZXBsYWNlKCdodHRwczovL2Zpcm13YXJlLWtleXMuaXBzdy5tZS9maXJtd2FyZS8nLCAnaHR0cDovLzEyNy4wLjAuMTo4ODg4L2Zpcm13YXJlLycpCiAgICAgICAgICBzID0gcy5yZXBsYWNlKCdodHRwczovL2Zpcm13YXJlLWtleXMuaXBzdy5tZS9kZXZpY2UvJywgJ2h0dHA6Ly8xMjcuMC4wLjE6ODg4OC9kZXZpY2UvJykKICAgICAgICAgIGFzc2VydCAnYXBpLm0xc3RhLnh5eicgbm90IGluIHMsICdtMXN0YSBob3N0IHN0aWxsIHByZXNlbnQnCiAgICAgICAgICBhc3NlcnQgJ2Zpcm13YXJlLWtleXMuaXBzdy5tZScgbm90IGluIHMsICdpcHN3Lm1lIGtleSBob3N0IHN0aWxsIHByZXNlbnQnCiAgICAgICAgICBhc3NlcnQgJyJsb2NhbGhvc3Q6ODg4OC8nIG5vdCBpbiBzLCAnc2NoZW1lbGVzcyBsb2NhbGhvc3Qgc3RpbGwgcHJlc2VudCcKICAgICAgICAgIG9wZW4ocCwgJ3cnLCBlbmNvZGluZz0ndXRmLTgnKS53cml0ZShzKQogICAgICAgICAgcHJpbnQoJ2xpYmlwYXRjaGVyIGtleSBBUEkgcGF0Y2hlZCB0byBodHRwOi8vMTI3LjAuMC4xOjg4ODgnKQogICAgICAgICAgUFkKICAgICAgICAgIChncmVwIC1ybCAiYXJwYS9pbmV0LmgiIC4gLS1pbmNsdWRlPSIqLmMiIC0taW5jbHVkZT0iKi5jcHAiIC0taW5jbHVkZT0iKi5oIiAyPi9kZXYvbnVsbCB8fCB0cnVlKSB8IHdoaWxlIHJlYWQgLXIgZjsgZG8KICAgICAgICAgICAgWyAtbiAiJGYiIF0gJiYgc2VkIC1pICdzfCNpbmNsdWRlIDxhcnBhL2luZXQuaD58I2luY2x1ZGUgPHdpbnNvY2syLmg+XG4jaW5jbHVkZSA8d3MydGNwaXAuaD58ZycgIiRmIiB8fCB0cnVlCiAgICAgICAgICBkb25lCiAgICAgICAgICBhdXRvcmVjb25mIC1maQogICAgICAgICAgc2V0IC1vIHBpcGVmYWlsCiAgICAgICAgICAoLi9jb25maWd1cmUgLS1wcmVmaXg9IiRQV0QvLi4vZGVwX3Jvb3QiIC0tZW5hYmxlLXN0YXRpYyAtLWRpc2FibGUtc2hhcmVkICYmIG1ha2UgLWokKG5wcm9jKSAmJiBtYWtlIGluc3RhbGwpIDI+JjEgfCB0ZWUgL3RtcC9saWJpcGF0Y2hlcjMyMS5sb2cgfHwgewogICAgICAgICAgICBlY2hvICI6OmVycm9yIHRpdGxlPWxpYmlwYXRjaGVyIGZpeCAyIGJ1aWxkIGZhaWxlZDo6JCh0YWlsIC1uIDUwIC90bXAvbGliaXBhdGNoZXIzMjEubG9nIHwgdHIgJ1xuJyAnICcgfCBjdXQgLWMxLTMwMDApIgogICAgICAgICAgICBleGl0IDEKICAgICAgICAgIH0KICAgICAgICAgIGNkIC4uCiAgICAgICAgICBscyAtbGEgZGVwX3Jvb3QvbGliL2xpYmlwYXRjaGVyLmEKCiAgICAgICMg572y5ZCNIGJ5IOaWr+iSguiKrOWRqCArIENNYWtlIOmdmeaAgee8luivke+8iOS4jiBCdWlsZF8zMjEg5a6M5YWo5LiA6Ie055qE5p6E5bu65pa55byP77yJCiAgICAgIC0gbmFtZTogQnVpbGQgQnVpbGRfMzIxIGZpeGVkIChzaWduYXR1cmUgYnkg5pav6JKC6Iqs5ZGoKQogICAgICAgIHJ1bjogfAogICAgICAgICAgc2V0IC1ldXhvIHBpcGVmYWlsCiAgICAgICAgICBweXRob24gLSA8PCdQWScKICAgICAgICAgIHAgPSAnZnIzMjEvc3JjL21haW4uY3BwJwogICAgICAgICAgcyA9IG9wZW4ocCwgZW5jb2Rpbmc9J3V0Zi04JykucmVhZCgpCiAgICAgICAgICBvbGQgPSAncHJpbnRmKCJWZXJzaW9uOiAiIFZFUlNJT05fUkVMRUFTRSAiKCIgVkVSU0lPTl9DT01NSVRfU0hBICItIiBWRVJTSU9OX0NPTU1JVF9DT1VOVCAiKVxcbiIpOycKICAgICAgICAgIGFzc2VydCBvbGQgaW4gcywgJ3ZlcnNpb24gcHJpbnRmIG5vdCBmb3VuZCcKICAgICAgICAgIHMgPSBzLnJlcGxhY2Uob2xkLCAnU2V0Q29uc29sZU91dHB1dENQKENQX1VURjgpO1xuICAgICcgKyBvbGQgKyAnXG4gICAgcHJpbnRmKCJXaW5kb3dzIGJ1aWxkIGJ5IOaWr+iSguiKrOWRqFxcbiIpOycsIDEpCiAgICAgICAgICBvcGVuKHAsICd3JywgZW5jb2Rpbmc9J3V0Zi04Jykud3JpdGUocykKICAgICAgICAgIHByaW50KCdieWxpbmUgYWRkZWQnKQogICAgICAgICAgUFkKICAgICAgICAgIHNldCAtbyBwaXBlZmFpbAogICAgICAgICAgKGNtYWtlIC1TIGZyMzIxIC1CIGJ1aWxkMzIxIC1HICJNU1lTIE1ha2VmaWxlcyIgXAogICAgICAgICAgICAtRENNQUtFX0JVSUxEX1RZUEU9TWluU2l6ZVJlbCAtREFSQ0g9eDg2XzY0IC1ETk9fUEtHQ0ZHPU9OIFwKICAgICAgICAgICAgLURDTUFLRV9DX0NPTVBJTEVSPWNsYW5nIC1EQ01BS0VfQ1hYX0NPTVBJTEVSPWNsYW5nKysgXAogICAgICAgICAgICAtRFZFUlNJT05fQ09NTUlUX0NPVU5UPTMyMSAtRFZFUlNJT05fQ09NTUlUX1NIQT0iJFVQU1RSRUFNX1NIQSIgXAogICAgICAgICAgICAmJiBtYWtlIC1qJChucHJvYykgLUMgYnVpbGQzMjEpIDI+JjEgfCB0ZWUgL3RtcC9jbWFrZTMyMS5sb2cgfHwgewogICAgICAgICAgICBlY2hvICI6OmVycm9yIHRpdGxlPUJ1aWxkXzMyMSBjbWFrZSBmYWlsZWQ6OiQodGFpbCAtbiA2MCAvdG1wL2NtYWtlMzIxLmxvZyB8IHRyICdcbicgJyAnIHwgY3V0IC1jMS0zMDAwKSIKICAgICAgICAgICAgZXhpdCAxCiAgICAgICAgICB9CiAgICAgICAgICBscyAtbGEgYnVpbGQzMjEvc3JjL2Z1dHVyZXJlc3RvcmUuZXhlCiAgICAgICAgICAuL2J1aWxkMzIxL3NyYy9mdXR1cmVyZXN0b3JlLmV4ZSAtLWhlbHAgfCBoZWFkIC0xMgoKICAgICAgIyDmiZPljIXvvJrljZXmlofku7bpnZnmgIEgZXhlICsg5pys5Zyw5Zu65Lu26Kej5a+G5a+G6ZKl5bqT5LiO5LiA6ZSu5ZCv5Yqo6ISa5pysCiAgICAgIC0gbmFtZTogQXNzZW1ibGUgcGFja2FnZQogICAgICAgIHJ1bjogfAogICAgICAgICAgc2V0IC1ldXhvIHBpcGVmYWlsCiAgICAgICAgICBWRVI9MzIxCiAgICAgICAgICBlY2hvICJGUl9WRVJTSU9OPSRWRVIiID4+ICRHSVRIVUJfRU5WCiAgICAgICAgICBybSAtcmYgZGlzdCAmJiBta2RpciAtcCBkaXN0L2Z1dHVyZXJlc3RvcmUKICAgICAgICAgIGNwIGJ1aWxkMzIxL3NyYy9mdXR1cmVyZXN0b3JlLmV4ZSAiZGlzdC9mdXR1cmVyZXN0b3JlL2Z1dHVyZXJlc3RvcmUuZXhlIgogICAgICAgICAgY3AgYnVpbGQzMjEvc3JjL2Z1dHVyZXJlc3RvcmUuZXhlICJmdXR1cmVyZXN0b3JlLVdpbmRvd3MteDg2XzY0LXYyLjAuMC1CdWlsZF8zMjEtRklYRUQtYnkt5pav6JKC6Iqs5ZGoLmV4ZSIKICAgICAgICAgIGdpdCBjbG9uZSAtLWRlcHRoIDEgaHR0cHM6Ly9naXRodWIuY29tL0x1a2VaR0QvTGVnYWN5LWlPUy1LaXQtS2V5cy5naXQgZGlzdC9mdXR1cmVyZXN0b3JlL2tleXNfcmVwbwogICAgICAgICAgY2F0ID4gZGlzdC9mdXR1cmVyZXN0b3JlL3NlcnZlX2tleXMucHMxIDw8ICdFT0YnCiAgICAgICAgICAkRXJyb3JBY3Rpb25QcmVmZXJlbmNlID0gIlNpbGVudGx5Q29udGludWUiCiAgICAgICAgICBbQ29uc29sZV06Ok91dHB1dEVuY29kaW5nID0gW1N5c3RlbS5UZXh0LkVuY29kaW5nXTo6VVRGOAogICAgICAgICAgJHJvb3QgPSBKb2luLVBhdGggJFBTU2NyaXB0Um9vdCAia2V5c19yZXBvIgogICAgICAgICAgW1N5c3RlbS5JTy5GaWxlXTo6V3JpdGVBbGxUZXh0KChKb2luLVBhdGggJHJvb3QgIi5zZXJ2ZV9rZXlzLnBpZCIpLCAiJFBJRCIpCiAgICAgICAgICAkbGlzdGVuZXIgPSBOZXctT2JqZWN0IFN5c3RlbS5OZXQuSHR0cExpc3RlbmVyCiAgICAgICAgICAkbGlzdGVuZXIuUHJlZml4ZXMuQWRkKCJodHRwOi8vMTI3LjAuMC4xOjg4ODgvIikKICAgICAgICAgICRsaXN0ZW5lci5TdGFydCgpCiAgICAgICAgICB3aGlsZSAoJGxpc3RlbmVyLklzTGlzdGVuaW5nKSB7CiAgICAgICAgICAgICRjdHggPSAkbGlzdGVuZXIuR2V0Q29udGV4dCgpCiAgICAgICAgICAgICRyZXMgPSAkY3R4LlJlc3BvbnNlCiAgICAgICAgICAgIHRyeSB7CiAgICAgICAgICAgICAgJHBhdGggPSBbVXJpXTo6VW5lc2NhcGVEYXRhU3RyaW5nKCRjdHguUmVxdWVzdC5VcmwuQWJzb2x1dGVQYXRoLlRyaW1TdGFydCgnLycpKQogICAgICAgICAgICAgICRzZWcgPSAkcGF0aC5TcGxpdCgnLycpCiAgICAgICAgICAgICAgJGJ5dGVzID0gJG51bGwKICAgICAgICAgICAgICBpZiAoJHNlZy5MZW5ndGggLWdlIDMgLWFuZCAkc2VnWzBdIC1lcSAnZmlybXdhcmUnKSB7CiAgICAgICAgICAgICAgICAjIC9maXJtd2FyZS88ZGV2aWNlPi88YnVpbGRpZD4g5oiWIC9maXJtd2FyZS88ZGV2aWNlPi88Ym9hcmRjb25maWc+LzxidWlsZGlkPgogICAgICAgICAgICAgICAgJGRldiA9ICRzZWdbMV0KICAgICAgICAgICAgICAgICRidWlsZCA9ICRzZWdbJHNlZy5MZW5ndGggLSAxXQogICAgICAgICAgICAgICAgJGZpbGUgPSBKb2luLVBhdGggKEpvaW4tUGF0aCAoSm9pbi1QYXRoICRyb290ICRkZXYpICRidWlsZCkgImluZGV4Lmh0bWwiCiAgICAgICAgICAgICAgICBpZiAoVGVzdC1QYXRoICRmaWxlIC1QYXRoVHlwZSBMZWFmKSB7CiAgICAgICAgICAgICAgICAgICRieXRlcyA9IFtTeXN0ZW0uSU8uRmlsZV06OlJlYWRBbGxCeXRlcygkZmlsZSkKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICB9IGVsc2VpZiAoJHNlZy5MZW5ndGggLWVxIDIgLWFuZCAkc2VnWzBdIC1lcSAnZGV2aWNlJykgewogICAgICAgICAgICAgICAgJGRldiA9ICRzZWdbMV0KICAgICAgICAgICAgICAgICRkZXZEaXIgPSBKb2luLVBhdGggJHJvb3QgJGRldgogICAgICAgICAgICAgICAgJGFyciA9IEAoKQogICAgICAgICAgICAgICAgaWYgKFRlc3QtUGF0aCAkZGV2RGlyIC1QYXRoVHlwZSBDb250YWluZXIpIHsKICAgICAgICAgICAgICAgICAgZm9yZWFjaCAoJGQgaW4gKEdldC1DaGlsZEl0ZW0gJGRldkRpciAtRGlyZWN0b3J5KSkgewogICAgICAgICAgICAgICAgICAgIGlmIChUZXN0LVBhdGggKEpvaW4tUGF0aCAkZC5GdWxsTmFtZSAiaW5kZXguaHRtbCIpIC1QYXRoVHlwZSBMZWFmKSB7CiAgICAgICAgICAgICAgICAgICAgICAkYXJyICs9IEB7IGlkZW50aWZpZXIgPSAkZGV2OyBidWlsZGlkID0gJGQuTmFtZSB9CiAgICAgICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICAkYnl0ZXMgPSBbU3lzdGVtLlRleHQuRW5jb2RpbmddOjpVVEY4LkdldEJ5dGVzKCgkYXJyIHwgQ29udmVydFRvLUpzb24gLUNvbXByZXNzKSkKICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgaWYgKCRudWxsIC1uZSAkYnl0ZXMpIHsKICAgICAgICAgICAgICAgICRyZXMuU3RhdHVzQ29kZSA9IDIwMAogICAgICAgICAgICAgICAgJHJlcy5Db250ZW50VHlwZSA9ICJhcHBsaWNhdGlvbi9qc29uOyBjaGFyc2V0PXV0Zi04IgogICAgICAgICAgICAgICAgJHJlcy5Db250ZW50TGVuZ3RoNjQgPSAkYnl0ZXMuTGVuZ3RoCiAgICAgICAgICAgICAgICAkcmVzLk91dHB1dFN0cmVhbS5Xcml0ZSgkYnl0ZXMsIDAsICRieXRlcy5MZW5ndGgpCiAgICAgICAgICAgICAgfSBlbHNlIHsKICAgICAgICAgICAgICAgICRyZXMuU3RhdHVzQ29kZSA9IDQwNAogICAgICAgICAgICAgIH0KICAgICAgICAgICAgfSBjYXRjaCB7CiAgICAgICAgICAgICAgJHJlcy5TdGF0dXNDb2RlID0gNTAwCiAgICAgICAgICAgIH0KICAgICAgICAgICAgJHJlcy5DbG9zZSgpCiAgICAgICAgICB9CiAgICAgICAgICBFT0YKICAgICAgICAgIGNhdCA+IGRpc3QvZnV0dXJlcmVzdG9yZS9ydW5fZnV0dXJlcmVzdG9yZS5iYXQgPDwgJ0VPRicKICAgICAgICAgIEBlY2hvIG9mZgogICAgICAgICAgY2QgL2QgIiV+ZHAwIgogICAgICAgICAgc3RhcnQgL2IgcG93ZXJzaGVsbCAtTm9Qcm9maWxlIC1FeGVjdXRpb25Qb2xpY3kgQnlwYXNzIC1GaWxlICIlfmRwMHNlcnZlX2tleXMucHMxIgogICAgICAgICAgdGltZW91dCAvdCAxIC9ub2JyZWFrID5udWwKICAgICAgICAgICIlfmRwMGZ1dHVyZXJlc3RvcmUuZXhlIiAlKgogICAgICAgICAgc2V0IEVYSVRDT0RFPSVFUlJPUkxFVkVMJQogICAgICAgICAgc2V0IC9wIEtQSUQ9PCIlfmRwMGtleXNfcmVwb1wuc2VydmVfa2V5cy5waWQiIDI+bnVsCiAgICAgICAgICBpZiBkZWZpbmVkIEtQSUQgdGFza2tpbGwgL2YgL3BpZCAlS1BJRCUgPm51bCAyPiYxCiAgICAgICAgICBleGl0IC9iICVFWElUQ09ERSUKICAgICAgICAgIEVPRgogICAgICAgICAgY2F0ID4gZGlzdC9mdXR1cmVyZXN0b3JlL1JFQURNRS50eHQgPDwgJ0VPRicKICAgICAgICAgIGZ1dHVyZXJlc3RvcmUgV2luZG93cyB4ODZfNjQgdjIuMC4wIEJ1aWxkIDMyMSAoRklYRUQpIOKAlCBieSDmlq/okoLoiqzlkagKICAgICAgICAgIOWfuuWHhu+8mmZ1dHVyZXJlc3RvcmUvZnV0dXJlcmVzdG9yZSBAIDIyYTVkODli77yIQnVpbGRfMzIxLVJFTEVBU0XvvIkKCiAgICAgICAgICDmnKzniYjku4Xkv67lpI3kuKTkuKogQlVH77yaCiAgICAgICAgICAxLiAtMjLvvJpsaWJmcmFnbWVudHppcCDkuIvovb0gSVBTVyDml7YgVExTIOivgeS5puagoemqjOWksei0pe+8jOW3suWFs+mXrSBQZWVyL0hvc3Qg5qCh6aqM5bm26YeN57yWIGxpYmZyYWdtZW50emlwLmHjgIIKICAgICAgICAgIDIuIOWbuuS7tuino+WvhiBrZXkg5aSx5pWI77yaYXBpLm0xc3RhLnh5eiDlt7LlpLHmlYjjgIFmaXJtd2FyZS1rZXlzLmlwc3cubWUg6L+U5Zue56m677ybCiAgICAgICAgICAgICDlt7Lph43nvJYgbGliaXBhdGNoZXIuYSDlsIYga2V5IEFQSSDlhajpg6jmjIflkJHpmo/ljIXmnKzlnLDlr4bpkqXmnI3liqHvvIhrZXlzX3JlcG8g5p2l6IeqIExlZ2FjeS1pT1MtS2l0LUtleXPvvInjgIIKCiAgICAgICAgICDkvb/nlKjmlrnms5XvvJoKICAgICAgICAgICAg5o6o6I2Q5Y+M5Ye75oiW5ZG95Luk6KGM6L+Q6KGMIHJ1bl9mdXR1cmVyZXN0b3JlLmJhdCA85Y6fIGZ1dHVyZXJlc3RvcmUg5Y+C5pWwPgogICAgICAgICAgICDvvIjkvJroh6rliqjlkK/liqggMTI3LjAuMC4xOjg4ODgg5pys5Zyw5a+G6ZKl5pyN5Yqh77yM6YCA5Ye65pe26Ieq5Yqo5YWz6Zet77yJCiAgICAgICAgICAgIOS5n+WPr+aJi+WKqOWFiOi/kOihjCBzZXJ2ZV9rZXlzLnBzMe+8jOWGjei/kOihjCBmdXR1cmVyZXN0b3JlLmV4ZeOAggogICAgICAgICAg5Y2V5paH5Lu26Z2Z5oCBIGV4Ze+8jOaXoOmcgOmineWkliBETEzjgIIKICAgICAgICAgIEVPRgogICAgICAgICAgN3ogYSAtdHppcCAiZnV0dXJlcmVzdG9yZS1CdWlsZDMyMS1GSVhFRC1ieS3mlq/okoLoiqzlkaguemlwIiBkaXN0L2Z1dHVyZXJlc3RvcmUKICAgICAgICAgIGxzIC1sYSAiZnV0dXJlcmVzdG9yZS1CdWlsZDMyMS1GSVhFRC1ieS3mlq/okoLoiqzlkaguemlwIiAiZnV0dXJlcmVzdG9yZS1XaW5kb3dzLXg4Nl82NC12Mi4wLjAtQnVpbGRfMzIxLUZJWEVELWJ5LeaWr+iSguiKrOWRqC5leGUiCgogICAgICAtIG5hbWU6IENyZWF0ZSBSZWxlYXNlCiAgICAgICAgdXNlczogc29mdHByb3BzL2FjdGlvbi1naC1yZWxlYXNlQHYyCiAgICAgICAgaWY6IGdpdGh1Yi5yZWYgPT0gJ3JlZnMvaGVhZHMvbWFzdGVyJwogICAgICAgIGVudjoKICAgICAgICAgIEdJVEhVQl9UT0tFTjogJHt7IHNlY3JldHMuR0lUSFVCX1RPS0VOIH19CiAgICAgICAgd2l0aDoKICAgICAgICAgIHRhZ19uYW1lOiB2MzIxLWZpeGVkCiAgICAgICAgICBuYW1lOiBmdXR1cmVyZXN0b3JlIFdpbmRvd3MgeDg2XzY0IHYyLjAuMCBCdWlsZCAzMjEgRklYRUQgKC0yMiArIOWbuuS7tuino+WvhmtleSwgYnkg5pav6JKC6Iqs5ZGoKQogICAgICAgICAgYm9keTogfAogICAgICAgICAgICDln7rkuo4gY3J5cHRpaWlpYyBCdWlsZF8zMjHvvIhmdXR1cmVyZXN0b3JlL2Z1dHVyZXJlc3RvcmUgQCAyMmE1ZDg5Yu+8ieS7heS/ruWkjeS4pOS4qiBCVUfvvIznvbLlkI0gYnkg5pav6JKC6Iqs5ZGo77yaCiAgICAgICAgICAgIDEuIOS/ruWkjSAtMjLvvJpsaWJmcmFnbWVudHppcCBUTFMg6K+B5Lmm5qCh6aqM5aSx6LSl77ybCiAgICAgICAgICAgIDIuIOS/ruWkjeWbuuS7tuino+WvhiBrZXkg5aSx5pWI77yabGliaXBhdGNoZXIga2V5IEFQSSDlhajpg6jmlLnotbDpmo/ljIXmnKzlnLDlr4bpkqXmnI3liqHvvIhMZWdhY3ktaU9TLUtpdC1LZXlzICsgc2VydmVfa2V5cy5wczHvvInjgIIKICAgICAgICAgICAg5Lqn54mp5ZCr5Y2V5paH5Lu26Z2Z5oCBIGV4ZSDkuI7lrozmlbTmiZPljIUgemlw77yI5o6o6I2Q55SoIHJ1bl9mdXR1cmVyZXN0b3JlLmJhdCDlkK/liqjvvInjgIIKICAgICAgICAgIHByZXJlbGVhc2U6IGZhbHNlCiAgICAgICAgICBkcmFmdDogZmFsc2UKICAgICAgICAgIGZpbGVzOiB8CiAgICAgICAgICAgIGZ1dHVyZXJlc3RvcmUtV2luZG93cy14ODZfNjQtdjIuMC4wLUJ1aWxkXzMyMS1GSVhFRC1ieS3mlq/okoLoiqzlkaguZXhlCiAgICAgICAgICAgIGZ1dHVyZXJlc3RvcmUtQnVpbGQzMjEtRklYRUQtYnkt5pav6JKC6Iqs5ZGoLnppcAoKICAgICAgLSB1c2VzOiBhY3Rpb25zL3VwbG9hZC1hcnRpZmFjdEB2NAogICAgICAgIHdpdGg6CiAgICAgICAgICBuYW1lOiBmdXR1cmVyZXN0b3JlLUJ1aWxkMzIxLUZJWEVECiAgICAgICAgICBwYXRoOiB8CiAgICAgICAgICAgIGZ1dHVyZXJlc3RvcmUtV2luZG93cy14ODZfNjQtdjIuMC4wLUJ1aWxkXzMyMS1GSVhFRC1ieS3mlq/okoLoiqzlkaguZXhlCiAgICAgICAgICAgIGZ1dHVyZXJlc3RvcmUtQnVpbGQzMjEtRklYRUQtYnkt5pav6JKC6Iqs5ZGoLnppcAo=
+name: Build Windows v2.0.0 Build 321 (fix -22 + firmware keys, by 斯蒂芬周)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      UPSTREAM_SHA: 22a5d89bdec6e1c441012d63822184c93530b7e5
+      LIBIPATCHER_SHA: cb10d973d0af78cc55020d4cf1187c28fad0f2a0
+      DEPS_URL: https://cdn.cryptiiiic.com/deps/static/Windows/x86_64/Windows_x86_64_Release_Latest.tar.zst
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSYS2 (CLANG64)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          install: >-
+            base-devel
+            git
+            autoconf
+            automake
+            libtool
+            pkgconf
+            cmake
+            clang
+            make
+            wget
+            unzip
+            zstd
+            mingw-w64-clang-x86_64-libpng
+            mingw-w64-clang-x86_64-libusb
+            mingw-w64-clang-x86_64-bzip2
+            mingw-w64-clang-x86_64-xz
+            mingw-w64-clang-x86_64-zlib
+            mingw-w64-clang-x86_64-openssl
+
+      # 基准：cryptiiiic 的 Build_321 源码（futurerestore/futurerestore @ 22a5d89b）
+      # 与其官方预编译静态依赖包，保证与 Build_321-RELEASE.exe 完全同源
+      - name: Fetch Build_321 source and official static deps
+        run: |
+          set -euxo pipefail
+          git clone https://github.com/futurerestore/futurerestore.git fr321
+          cd fr321
+          git checkout "$UPSTREAM_SHA"
+          git submodule update --init --recursive
+          cd ..
+          mkdir -p dep_root
+          curl -fsSL "$DEPS_URL" -o deps.tar.zst
+          tar --zstd -xf deps.tar.zst -C dep_root
+          rm -f deps.tar.zst
+          DEP_ABS="$(pwd)/dep_root"
+          for pc in dep_root/lib/pkgconfig/*.pc; do
+            sed -i "s|^prefix=.*|prefix=${DEP_ABS}|; s|^libdir=.*|libdir=${DEP_ABS}/lib|; s|^includedir=.*|includedir=${DEP_ABS}/include|" "$pc"
+          done
+          ls -la dep_root/lib | head -30
+
+      # BUG 1 修复：-22（libfragmentzip 下载 IPSW 时 TLS 证书校验失败）
+      # 与既有主工作流一致的修复：关闭 libfragmentzip 内 curl 的 Peer/Host 校验
+      - name: Fix 1 (-22 TLS) rebuild libfragmentzip.a
+        run: |
+          set -euxo pipefail
+          export PKG_CONFIG_PATH="$PWD/dep_root/lib/pkgconfig:/clang64/lib/pkgconfig:/clang64/share/pkgconfig"
+          export CFLAGS="-I$PWD/dep_root/include -I/clang64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L$PWD/dep_root/lib -L/clang64/lib -lws2_32 -lwsock32"
+          export CC=clang CXX=clang++
+          rm -rf libfragmentzip && git clone https://github.com/tihmstar/libfragmentzip.git
+          cd libfragmentzip
+          TARGET_C=$(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . | head -n 1)
+          test -n "$TARGET_C"
+          if ! grep -q "CURLOPT_SSL_VERIFYPEER" "$TARGET_C"; then
+            perl -0pi -e 's/(\s*curl_easy_setopt\s*\(\s*info->mcurl\s*,\s*CURLOPT_CONNECTTIMEOUT[^;]*;)/\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYPEER, 0L);\n        curl_easy_setopt(info->mcurl, CURLOPT_SSL_VERIFYHOST, 0L);\n$1/g' "$TARGET_C"
+          fi
+          grep -n "CURLOPT_SSL_VERIFY" "$TARGET_C"
+          mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
+          ./autogen.sh --prefix="$PWD/../dep_root" --enable-static --disable-shared
+          ./configure --prefix="$PWD/../dep_root" --enable-static --disable-shared
+          make -j$(nproc)
+          make install
+          cd ..
+          ls -la dep_root/lib/libfragmentzip.a
+
+      # BUG 2 修复：降级所需固件解密 key 失效（api.m1sta.xyz 已无 DNS、
+      # firmware-keys.ipsw.me 返回空）→ 全部改走随包本地密钥服务 127.0.0.1:8888
+      - name: Fix 2 (firmware keys) rebuild libipatcher.a
+        run: |
+          set -euxo pipefail
+          export PKG_CONFIG_PATH="$PWD/dep_root/lib/pkgconfig:/clang64/lib/pkgconfig:/clang64/share/pkgconfig"
+          export CFLAGS="-I$PWD/dep_root/include -I/clang64/include -D_WIN32_WINNT=0x0601"
+          export LDFLAGS="-L$PWD/dep_root/lib -L/clang64/lib -lws2_32 -lwsock32"
+          export CC=clang CXX=clang++
+          rm -rf libipatcher && git clone https://github.com/Cryptiiiic/libipatcher.git
+          cd libipatcher
+          git checkout "$LIBIPATCHER_SHA"
+          git submodule update --init --recursive
+          mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
+          git config user.email "ci@github.com" && git config user.name "CI"
+          COUNT=$(git rev-list --count HEAD)
+          if [ "$COUNT" -lt 91 ]; then
+            for i in $(seq $COUNT 90); do git commit --allow-empty -m "bump $i" >/dev/null; done
+          fi
+          python - <<'PY'
+          p = 'libipatcher/libipatcher.cpp'
+          s = open(p, encoding='utf-8').read()
+          s = s.replace('https://api.m1sta.xyz/wikiproxy/', 'http://127.0.0.1:8888/firmware/')
+          s = s.replace('"localhost:8888/firmware/"', '"http://127.0.0.1:8888/firmware/"')
+          s = s.replace('"localhost:8888/device/"', '"http://127.0.0.1:8888/device/"')
+          s = s.replace('https://firmware-keys.ipsw.me/firmware/', 'http://127.0.0.1:8888/firmware/')
+          s = s.replace('https://firmware-keys.ipsw.me/device/', 'http://127.0.0.1:8888/device/')
+          assert 'api.m1sta.xyz' not in s, 'm1sta host still present'
+          assert 'firmware-keys.ipsw.me' not in s, 'ipsw.me key host still present'
+          assert '"localhost:8888/' not in s, 'schemeless localhost still present'
+          open(p, 'w', encoding='utf-8').write(s)
+          print('libipatcher key API patched to http://127.0.0.1:8888')
+          PY
+          (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] && sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
+          done
+          autoreconf -fi
+          set -o pipefail
+          (./configure --prefix="$PWD/../dep_root" --enable-static --disable-shared && make -j$(nproc) && make install) 2>&1 | tee /tmp/libipatcher321.log || {
+            echo "::error title=libipatcher fix 2 build failed::$(tail -n 50 /tmp/libipatcher321.log | tr '\n' ' ' | cut -c1-3000)"
+            exit 1
+          }
+          cd ..
+          ls -la dep_root/lib/libipatcher.a
+
+      # 署名 by 斯蒂芬周 + CMake 静态编译（与 Build_321 完全一致的构建方式）
+      - name: Build Build_321 fixed (signature by 斯蒂芬周)
+        run: |
+          set -euxo pipefail
+          python - <<'PY'
+          p = 'fr321/src/main.cpp'
+          s = open(p, encoding='utf-8').read()
+          old = 'printf("Version: " VERSION_RELEASE "(" VERSION_COMMIT_SHA "-" VERSION_COMMIT_COUNT ")\\n");'
+          assert old in s, 'version printf not found'
+          s = s.replace(old, 'SetConsoleOutputCP(CP_UTF8);\n    ' + old + '\n    printf("Windows build by 斯蒂芬周\\n");', 1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('byline added')
+          PY
+          set -o pipefail
+          (cmake -S fr321 -B build321 -G "MSYS Makefiles" \
+            -DCMAKE_BUILD_TYPE=MinSizeRel -DARCH=x86_64 -DNO_PKGCFG=ON \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DVERSION_COMMIT_COUNT=321 -DVERSION_COMMIT_SHA="$UPSTREAM_SHA" \
+            && make -j$(nproc) -C build321) 2>&1 | tee /tmp/cmake321.log || {
+            echo "::error title=Build_321 cmake failed::$(tail -n 60 /tmp/cmake321.log | tr '\n' ' ' | cut -c1-3000)"
+            exit 1
+          }
+          ls -la build321/src/futurerestore.exe
+          ./build321/src/futurerestore.exe --help | head -12
+
+      # 打包：单文件静态 exe + 本地固件解密密钥库与一键启动脚本
+      - name: Assemble package
+        run: |
+          set -euxo pipefail
+          VER=321
+          echo "FR_VERSION=$VER" >> $GITHUB_ENV
+          rm -rf dist && mkdir -p dist/futurerestore
+          cp build321/src/futurerestore.exe "dist/futurerestore/futurerestore.exe"
+          cp build321/src/futurerestore.exe "futurerestore-Windows-x86_64-v2.0.0-Build_321-FIXED-by-斯蒂芬周.exe"
+          git clone --depth 1 https://github.com/LukeZGD/Legacy-iOS-Kit-Keys.git dist/futurerestore/keys_repo
+          cat > dist/futurerestore/serve_keys.ps1 << 'EOF'
+          $ErrorActionPreference = "SilentlyContinue"
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          $root = Join-Path $PSScriptRoot "keys_repo"
+          [System.IO.File]::WriteAllText((Join-Path $root ".serve_keys.pid"), "$PID")
+          $listener = New-Object System.Net.HttpListener
+          $listener.Prefixes.Add("http://127.0.0.1:8888/")
+          $listener.Start()
+          while ($listener.IsListening) {
+            $ctx = $listener.GetContext()
+            $res = $ctx.Response
+            try {
+              $path = [Uri]::UnescapeDataString($ctx.Request.Url.AbsolutePath.TrimStart('/'))
+              $seg = $path.Split('/')
+              $bytes = $null
+              if ($seg.Length -ge 3 -and $seg[0] -eq 'firmware') {
+                # /firmware/<device>/<buildid> 或 /firmware/<device>/<boardconfig>/<buildid>
+                $dev = $seg[1]
+                $build = $seg[$seg.Length - 1]
+                $file = Join-Path (Join-Path (Join-Path $root $dev) $build) "index.html"
+                if (Test-Path $file -PathType Leaf) {
+                  $bytes = [System.IO.File]::ReadAllBytes($file)
+                }
+              } elseif ($seg.Length -eq 2 -and $seg[0] -eq 'device') {
+                $dev = $seg[1]
+                $devDir = Join-Path $root $dev
+                $arr = @()
+                if (Test-Path $devDir -PathType Container) {
+                  foreach ($d in (Get-ChildItem $devDir -Directory)) {
+                    if (Test-Path (Join-Path $d.FullName "index.html") -PathType Leaf) {
+                      $arr += @{ identifier = $dev; buildid = $d.Name }
+                    }
+                  }
+                }
+                $bytes = [System.Text.Encoding]::UTF8.GetBytes(($arr | ConvertTo-Json -Compress))
+              }
+              if ($null -ne $bytes) {
+                $res.StatusCode = 200
+                $res.ContentType = "application/json; charset=utf-8"
+                $res.ContentLength64 = $bytes.Length
+                $res.OutputStream.Write($bytes, 0, $bytes.Length)
+              } else {
+                $res.StatusCode = 404
+              }
+            } catch {
+              $res.StatusCode = 500
+            }
+            $res.Close()
+          }
+          EOF
+          cat > dist/futurerestore/run_futurerestore.bat << 'EOF'
+          @echo off
+          cd /d "%~dp0"
+          start /b powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0serve_keys.ps1"
+          timeout /t 1 /nobreak >nul
+          "%~dp0futurerestore.exe" %*
+          set EXITCODE=%ERRORLEVEL%
+          set /p KPID=<"%~dp0keys_repo\.serve_keys.pid" 2>nul
+          if defined KPID taskkill /f /pid %KPID% >nul 2>&1
+          exit /b %EXITCODE%
+          EOF
+          cat > dist/futurerestore/README.txt << 'EOF'
+          futurerestore Windows x86_64 v2.0.0 Build 321 (FIXED) — by 斯蒂芬周
+          基准：futurerestore/futurerestore @ 22a5d89b（Build_321-RELEASE）
+
+          本版仅修复两个 BUG：
+          1. -22：libfragmentzip 下载 IPSW 时 TLS 证书校验失败，已关闭 Peer/Host 校验并重编 libfragmentzip.a。
+          2. 固件解密 key 失效：api.m1sta.xyz 已失效、firmware-keys.ipsw.me 返回空；
+             已重编 libipatcher.a 将 key API 全部指向随包本地密钥服务（keys_repo 来自 Legacy-iOS-Kit-Keys）。
+
+          使用方法：
+            推荐双击或命令行运行 run_futurerestore.bat <原 futurerestore 参数>
+            （会自动启动 127.0.0.1:8888 本地密钥服务，退出时自动关闭）
+            也可手动先运行 serve_keys.ps1，再运行 futurerestore.exe。
+          单文件静态 exe，无需额外 DLL。
+          EOF
+          7z a -tzip "futurerestore-Build321-FIXED-by-斯蒂芬周.zip" dist/futurerestore
+          ls -la "futurerestore-Build321-FIXED-by-斯蒂芬周.zip" "futurerestore-Windows-x86_64-v2.0.0-Build_321-FIXED-by-斯蒂芬周.exe"
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/master'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: v321-fixed
+          name: futurerestore Windows x86_64 v2.0.0 Build 321 FIXED (-22 + 固件解密key, by 斯蒂芬周)
+          body: |
+            基于 cryptiiiic Build_321（futurerestore/futurerestore @ 22a5d89b）仅修复两个 BUG，署名 by 斯蒂芬周：
+            1. 修复 -22：libfragmentzip TLS 证书校验失败；
+            2. 修复固件解密 key 失效：libipatcher key API 全部改走随包本地密钥服务（Legacy-iOS-Kit-Keys + serve_keys.ps1）。
+            产物含单文件静态 exe 与完整打包 zip（推荐用 run_futurerestore.bat 启动）。
+          prerelease: false
+          draft: false
+          files: |
+            futurerestore-Windows-x86_64-v2.0.0-Build_321-FIXED-by-斯蒂芬周.exe
+            futurerestore-Build321-FIXED-by-斯蒂芬周.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: futurerestore-Build321-FIXED
+          path: |
+            futurerestore-Windows-x86_64-v2.0.0-Build_321-FIXED-by-斯蒂芬周.exe
+            futurerestore-Build321-FIXED-by-斯蒂芬周.zip
