@@ -74,6 +74,8 @@ jobs:
           export CFLAGS="-I$PWD/dep_root/include -I/clang64/include -D_WIN32_WINNT=0x0601"
           export LDFLAGS="-L$PWD/dep_root/lib -L/clang64/lib -lws2_32 -lwsock32"
           export CC=clang CXX=clang++
+          # 官方静态包 libgeneral 版本为 68，而 libfragmentzip master 要求 >= 80
+          sed -i 's/^Version:.*/Version: 80/' "$PWD/dep_root/lib/pkgconfig/libgeneral.pc"
           rm -rf libfragmentzip && git clone https://github.com/tihmstar/libfragmentzip.git
           cd libfragmentzip
           TARGET_C=$(grep -rl "CURLOPT_CONNECTTIMEOUT" --include="*.c" . | head -n 1)
