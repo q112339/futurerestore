@@ -140,12 +140,8 @@ jobs:
           sed -i '/printf("Version: " VERSION_RELEASE/i\#ifdef _WIN32\n    SetConsoleOutputCP(CP_UTF8);\n#endif' fr321/src/main.cpp
           sed -i '/printf("Version: " VERSION_RELEASE/a\    printf("Windows build by 斯蒂芬周\\\\n");' fr321/src/main.cpp
           grep -n 'Windows build by 斯蒂芬周' fr321/src/main.cpp
-          # 使用 MSYS2 自带 CMake（支持 MSYS Makefiles），避免被 runner 的 Windows 原生 CMake 遮蔽
-          CMakeBin=/usr/bin/cmake
-          if [ ! -x "$CMakeBin" ]; then CMakeBin=$(command -v cmake); fi
-          echo "CMakeBin=$CMakeBin"
           set -o pipefail
-          ("$CMakeBin" -S fr321 -B build321 -G "MSYS Makefiles" \
+          (cmake -S fr321 -B build321 -G "Unix Makefiles" \
             -DCMAKE_BUILD_TYPE=MinSizeRel -DARCH=x86_64 -DNO_PKGCFG=ON \
             -DCMAKE_MAKE_PROGRAM=/usr/bin/make \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
