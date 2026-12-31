@@ -1,0 +1,133 @@
+name: Build ipwndfu
+
+on:
+  push:
+    paths:
+      - '.github/workflows/ipwndfu.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipwndfu:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout ipwndfu source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git clone --depth 1 https://github.com/q112339/ipwndfu.git ipwndfu_src
+          Push-Location ipwndfu_src
+          git log -1 --format="%H" | Out-File -Encoding ascii ..\ipwndfu_commit.txt
+          Pop-Location
+          Get-ChildItem ipwndfu_src | Select-Object -First 20 Name
+
+      - name: Install Python 2.7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          choco install python2 -y --no-progress
+          $py = "C:\Python27\python.exe"
+          if (-not (Test-Path $py)) {
+            $cand = Get-ChildItem C:\ -Recurse -Filter python.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'Python27' } | Select-Object -First 1
+            if ($cand) { $py = $cand.FullName }
+          }
+          if (-not (Test-Path $py)) { throw "Python 2.7 not found" }
+          Write-Host "PYTHON=$py"
+          & $py --version
+          & $py -c "import sys; print(sys.version)"
+          & $py -m pip --version
+          if ($LASTEXITCODE -ne 0) {
+            $ProgressPreference = 'SilentlyContinue'
+            Invoke-WebRequest -Uri "https://bootstrap.pypa.io/pip/2.7/get-pip.py" -OutFile get-pip.py
+            & $py get-pip.py
+          }
+
+      - name: Install PyInstaller 3.6 (Python 2.7 compatible)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $py = "C:\Python27\python.exe"
+          & $py -m pip install --no-cache-dir "pip<21" "setuptools<45" wheel
+          & $py -m pip install --no-cache-dir "pyinstaller==3.6"
+          & $py -m PyInstaller --version
+
+      - name: Fetch libusb Windows DLL
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest -Uri "https://github.com/libusb/libusb/releases/download/v1.0.27/libusb-1.0.27-binaries.7z" -OutFile libusb.7z
+          & "C:\Program Files\7-Zip\7z.exe" x libusb.7z -olibusb_ext -y | Select-Object -Last 3
+          $dll = Get-ChildItem libusb_ext -Recurse -Filter libusb-1.0.dll | Where-Object { $_.FullName -match 'MS64' } | Select-Object -First 1
+          if (-not $dll) { $dll = Get-ChildItem libusb_ext -Recurse -Filter libusb-1.0.dll | Select-Object -First 1 }
+          if (-not $dll) { throw "libusb-1.0.dll not found in archive" }
+          Write-Host "dll: $($dll.FullName)"
+          New-Item -ItemType Directory -Force -Path libusb_dll | Out-Null
+          Copy-Item $dll.FullName libusb_dll\libusb-1.0.dll
+
+      - name: Build ipwndfu.exe with PyInstaller
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $py = "C:\Python27\python.exe"
+          Copy-Item ipwndfu_src\ipwndfu ipwndfu_src\ipwndfu_main.py -Force
+          Push-Location ipwndfu_src
+          & $py -m PyInstaller --noconfirm --clean --onedir --name ipwndfu `
+            --paths . `
+            --add-data "bin;bin" `
+            --add-binary "..\libusb_dll\libusb-1.0.dll;." `
+            ipwndfu_main.py
+          $rc = $LASTEXITCODE
+          Pop-Location
+          if ($rc -ne 0 -or -not (Test-Path ipwndfu_src\dist\ipwndfu\ipwndfu.exe)) { throw "PyInstaller build failed (rc=$rc)" }
+          Get-ChildItem ipwndfu_src\dist\ipwndfu | Select-Object Name, Length
+
+      - name: Smoke test ipwndfu.exe
+        shell: pwsh
+        run: |
+          $exe = Resolve-Path ipwndfu_src\dist\ipwndfu\ipwndfu.exe
+          Push-Location (Split-Path $exe)
+          $out = & $exe --help 2>&1 | Out-String
+          Write-Host $out
+          Pop-Location
+          if ($out -notmatch 'dump-rom|usage|Usage') { Write-Warning "ipwndfu --help output unexpected" }
+
+      - name: Assemble ipwndfu folder and zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path pkg\ipwndfu | Out-Null
+          Copy-Item -Recurse -Force ipwndfu_src\dist\ipwndfu\* pkg\ipwndfu\
+          Copy-Item ipwndfu_src\README.md pkg\ipwndfu\README.ipwndfu.md -Force
+          if (Test-Path ipwndfu_src\LICENSE) { Copy-Item ipwndfu_src\LICENSE pkg\ipwndfu\LICENSE -Force }
+          $commit = (Get-Content ipwndfu_commit.txt -Raw).Trim()
+          @"
+          ipwndfu Windows build (q112339/ipwndfu, commit $commit)
+          Built by GitHub Actions, packaged for futurerestore by Stefan Zhou
+
+          Usage:
+            futurerestore ipwndfu -p              exploit device into pwned DFU (checkm8 / limera1n / SHAtter / alloc8)
+            futurerestore ipwndfu --dump-rom
+            futurerestore ipwndfu --help
+          Or run ipwndfu.exe directly from this folder; libusb-1.0.dll is bundled.
+          "@ | Out-File -Encoding ascii pkg\ipwndfu\README.txt
+          if (Test-Path ipwndfu-win.zip) { Remove-Item ipwndfu-win.zip -Force }
+          Compress-Archive -Path pkg\ipwndfu -DestinationPath ipwndfu-win.zip -Force
+          Get-Item ipwndfu-win.zip | Select-Object Length
+
+      - name: Publish ipwndfu-win release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ipwndfu-win
+          name: ipwndfu (Windows build, embedded in futurerestore)
+          prerelease: false
+          draft: false
+          body: |
+            ipwndfu Windows build from https://github.com/q112339/ipwndfu (built by GitHub Actions, packaged by 斯蒂芬周).
+            Used by `futurerestore ipwndfu ...` inside the futurerestore Windows package.
+          files: |
+            ipwndfu-win.zip
