@@ -155,7 +155,7 @@ jobs:
             -DCMAKE_MAKE_PROGRAM=/usr/bin/make \
             -DCMAKE_C_FLAGS="-I$PWD/dep_root/include -DLIBIMOBILEDEVICE_STATIC -DZIP_STATIC -DLOC_STATIC -DCURL_STATICLIB" \
             -DCMAKE_CXX_FLAGS="-I$PWD/dep_root/include -DLIBIMOBILEDEVICE_STATIC -DZIP_STATIC -DLOC_STATIC -DCURL_STATICLIB" \
-            -DCMAKE_EXE_LINKER_FLAGS="-lole32" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static -lole32 -Wl,--allow-multiple-definition" \
             -DCMAKE_C_COMPILER=/clang64/bin/clang.exe \
             -DCMAKE_CXX_COMPILER=/clang64/bin/clang++.exe \
             -DCMAKE_RC_COMPILER=/clang64/bin/windres.exe \
@@ -165,6 +165,12 @@ jobs:
             exit 1
           }
           ls -la build321/src/futurerestore.exe
+          # 必须与 Build_321 原版一致：仅依赖 Windows 系统 DLL，不得残留 MSYS2 运行库
+          objdump -p build321/src/futurerestore.exe | grep "DLL Name:" | tee /tmp/fr321_imports.txt
+          if grep -iE "DLL Name: (lib|zlib|libgcc|libstdc|libc\+\+|libwinpthread|libusb)" /tmp/fr321_imports.txt; then
+            echo "::error title=non-system DLL dependency::futurerestore.exe still imports MSYS2 runtime DLLs"
+            exit 1
+          fi
           ./build321/src/futurerestore.exe --help | head -12
 
       # 打包：单文件静态 exe + 本地固件解密密钥库与一键启动脚本
