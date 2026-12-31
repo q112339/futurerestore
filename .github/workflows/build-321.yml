@@ -147,6 +147,14 @@ jobs:
           sed -i '1i #include <stdlib.h>' fr321/src/futurerestore.hpp
           # 静态 libc++ 需在链接行末尾成组解析 libc++abi/libunwind
           sed -i 's/^                advapi32)/                advapi32 -Wl,--start-group -lc++ -lc++abi -lunwind -Wl,--end-group)/' fr321/src/CMakeLists.txt
+          # MSYS2 CLANG64 的 libc++abi.a 在完全静态链接时缺该析构符号，补等价默认实现
+          cat > fr321/src/abi_fix.cpp << 'EOF'
+          #include <functional>
+          namespace std { namespace __1 {
+          bad_function_call::~bad_function_call() noexcept = default;
+          } }
+          EOF
+          sed -i 's/        futurerestore.cpp)/        futurerestore.cpp\n        abi_fix.cpp)/' fr321/src/CMakeLists.txt
           # upstream CMake 使用 ${CMAKE_SOURCE_DIR}/dep_root，补齐实际目录（含刚重编的两个静态库）
           mkdir -p fr321/dep_root
           cp -a dep_root/lib dep_root/include fr321/dep_root/
