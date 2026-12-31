@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/ipwndfu.yml'
+      - '.github/workflows/scripts/patch_ipwndfu_windows.ps1'
   workflow_dispatch:
 
 permissions:
@@ -13,6 +14,9 @@ jobs:
   build-ipwndfu:
     runs-on: windows-latest
     steps:
+      - name: Checkout futurerestore (patch scripts)
+        uses: actions/checkout@v4
+
       - name: Checkout ipwndfu source
         shell: pwsh
         run: |
@@ -22,6 +26,12 @@ jobs:
           git log -1 --format="%H" | Out-File -Encoding ascii ..\ipwndfu_commit.txt
           Pop-Location
           Get-ChildItem ipwndfu_src | Select-Object -First 20 Name
+
+      - name: Patch ipwndfu for Windows (libusb backend, diagnostics, retry)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\.github\workflows\scripts\patch_ipwndfu_windows.ps1
 
       - name: Install Python 2.7
         shell: pwsh
@@ -53,7 +63,7 @@ jobs:
           & $py -m pip install --no-cache-dir "pyinstaller==3.6"
           & $py -m PyInstaller --version
 
-      - name: Fetch libusb Windows DLL
+      - name: Fetch libusb Windows DLL (32-bit, matches Python 2.7)
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -66,9 +76,10 @@ jobs:
           Write-Host "libusb asset: $($asset.name)"
           Invoke-WebRequest -Uri $asset.browser_download_url -OutFile libusb.7z
           & "C:\Program Files\7-Zip\7z.exe" x libusb.7z -olibusb_ext -y | Select-Object -Last 3
-          $dll = Get-ChildItem libusb_ext -Recurse -Filter libusb-1.0.dll | Where-Object { $_.FullName -match 'MS64' } | Select-Object -First 1
-          if (-not $dll) { $dll = Get-ChildItem libusb_ext -Recurse -Filter libusb-1.0.dll | Select-Object -First 1 }
-          if (-not $dll) { throw "libusb-1.0.dll not found in archive" }
+          $all = @(Get-ChildItem libusb_ext -Recurse -Filter libusb-1.0.dll)
+          $dll = $all | Where-Object { $_.FullName -match '(MS32|MinGW32)' } | Select-Object -First 1
+          if (-not $dll) { $dll = $all | Where-Object { $_.FullName -notmatch '(MS64|MinGW64|x64)' } | Select-Object -First 1 }
+          if (-not $dll) { throw "32-bit libusb-1.0.dll not found in $($asset.name); candidates: $($all.FullName -join ', ')" }
           Write-Host "dll: $($dll.FullName)"
           New-Item -ItemType Directory -Force -Path libusb_dll | Out-Null
           Copy-Item $dll.FullName libusb_dll\libusb-1.0.dll
@@ -90,17 +101,21 @@ jobs:
           if ($rc -ne 0 -or -not (Test-Path ipwndfu_src\dist\ipwndfu\ipwndfu.exe)) { throw "PyInstaller build failed (rc=$rc)" }
           Get-ChildItem ipwndfu_src\dist\ipwndfu | Select-Object Name, Length
 
-      - name: Smoke test ipwndfu.exe
+      - name: Smoke test ipwndfu.exe (help + libusb backend diagnostics)
         shell: pwsh
         run: |
           $exe = Resolve-Path ipwndfu_src\dist\ipwndfu\ipwndfu.exe
           Push-Location (Split-Path $exe)
           $out = & $exe --help 2>&1 | Out-String
           $rc = $LASTEXITCODE
-          Pop-Location
           Write-Host $out
+          $diag = & $exe --diag 2>&1 | Out-String
+          $drc = $LASTEXITCODE
+          Write-Host $diag
+          Pop-Location
           if ($out -notmatch 'USAGE: ipwndfu') { throw "ipwndfu --help output unexpected (rc=$rc)" }
-          Write-Host "ipwndfu.exe runs OK (usage printed, rc=$rc)"
+          if ($diag -notmatch 'libusb1 backend: OK') { throw "libusb1 backend unavailable (rc=$drc)" }
+          Write-Host "ipwndfu.exe runs OK and libusb1 backend loads (rc=$rc/$drc)"
           exit 0
 
       - name: Assemble ipwndfu folder and zip
@@ -111,6 +126,7 @@ jobs:
           Copy-Item -Recurse -Force ipwndfu_src\dist\ipwndfu\* pkg\ipwndfu\
           Copy-Item ipwndfu_src\README.md pkg\ipwndfu\README.ipwndfu.md -Force
           if (Test-Path ipwndfu_src\LICENSE) { Copy-Item ipwndfu_src\LICENSE pkg\ipwndfu\LICENSE -Force }
+          Copy-Item ipwndfu_src\WINDOWS-NOTES.txt pkg\ipwndfu\WINDOWS-NOTES.txt -Force
           $commit = (Get-Content ipwndfu_commit.txt -Raw).Trim()
           @"
           ipwndfu Windows build (q112339/ipwndfu, commit $commit)
@@ -118,9 +134,11 @@ jobs:
 
           Usage:
             futurerestore ipwndfu -p              exploit device into pwned DFU (checkm8 / limera1n / SHAtter / alloc8)
+            futurerestore ipwndfu --diag          print libusb backend diagnostics
             futurerestore ipwndfu --dump-rom
             futurerestore ipwndfu --help
           Or run ipwndfu.exe directly from this folder; libusb-1.0.dll is bundled.
+          Read WINDOWS-NOTES.txt for the Zadig driver and SecureROM DFU requirements.
           "@ | Out-File -Encoding ascii pkg\ipwndfu\README.txt
           if (Test-Path ipwndfu-win.zip) { Remove-Item ipwndfu-win.zip -Force }
           Compress-Archive -Path pkg\ipwndfu -DestinationPath ipwndfu-win.zip -Force
@@ -137,6 +155,7 @@ jobs:
           draft: false
           body: |
             ipwndfu Windows build from https://github.com/q112339/ipwndfu (built by GitHub Actions, packaged by 斯蒂芬周).
+            Windows fixes: 32-bit libusb DLL located next to the exe, cdecl backend, --diag diagnostics, checkm8 3x retry, Zadig/SecureROM DFU notes.
             Used by `futurerestore ipwndfu ...` inside the futurerestore Windows package.
           files: |
             ipwndfu-win.zip
