@@ -2,7 +2,9 @@
 # 1) auto-detect pwned DFU (kDFU via kloader+pwnediBSS OR checkm8) from USB serial;
 # 2) port the tolerant classic-engine boot flow: Windows WinUSB/libusbK drops
 #    libusb hotplug events, so probe instead of hard-failing on disconnect/reconnect,
-#    and retry dfu_client_new / recovery_client_new like ClassicRestore does.
+#    and retry dfu_client_new / recovery_client_new like ClassicRestore does;
+# 3) idevicerestore's recovery_enter_restore() waits 30s on the same hotplug event
+#    before 'bootx'; tolerate its timeout and let restore_device() reconnect via usbmuxd.
 use strict;
 use warnings;
 
@@ -174,6 +176,22 @@ my $new2 = <<'NEW2';
 NEW2
 chomp $new2;
 replace_once(\$s, $old2, $new2, 'iBEC tolerant handoff');
+
+# ---- 4. recovery_enter_restore timeout on Windows event loss ----
+my $old3 = <<'OLD3';
+        retassure(!recovery_enter_restore(client, build_identity), "ERROR: Unable to place device into restore mode\n");
+OLD3
+chomp $old3;
+my $new3 = <<'NEW3';
+        int rr = recovery_enter_restore(client, build_identity);
+        if (rr != 0) {
+            // Windows libusb hotplug event may be lost after 'bootx'; restore_device()
+            // below reconnects via usbmuxd, so continue instead of aborting here.
+            info("[WARN] recovery_enter_restore returned %d; continuing to restore_device\n", rr);
+        }
+NEW3
+chomp $new3;
+replace_once(\$s, $old3, $new3, 'recovery_enter_restore tolerant');
 
 open my $out, '>:raw', $p or die "cannot write $p: $!";
 print $out $s;
