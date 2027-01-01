@@ -1,0 +1,107 @@
+============================================================
+乌鸦（turdus merula）Windows 用户态单文件版 使用说明
+版本：1.3r3 / Windows x86_64（基于 Magpie0817/turduswin）
+============================================================
+
+一、这个 exe 怎么用
+------------------------------------------------------------
+压缩包里只有一个程序：turdus_merula.exe，以及本使用说明.txt。
+turdus_merula.exe 已内嵌主程序、全部辅助工具、49 个运行 DLL 和本说明，
+不需要在旁边放任何 DLL，直接复制到任意目录即可运行（不要把程序放在 U 盘里跑）。
+
+运行时它会把内嵌文件临时释放到系统临时目录，执行完毕后自动清理。
+双击或命令行直接运行会显示中文菜单；所有原版参数保持兼容，直接跟在 exe 后面即可。
+
+查看本说明：    turdus_merula.exe readme
+查看帮助：      turdus_merula.exe --help
+查看版本：      turdus_merula.exe -v
+查看固件信息：  turdus_merula.exe --ipsw-info 目标.ipsw
+
+内嵌辅助工具（作为第一个参数调用）：
+  turdus_merula.exe turdusra1n -D               进入 pwned DFU（A10 checkm8）
+  turdus_merula.exe turdusra1n -t <iBoot.img4> -i <SEP.img4> -p <SEP.im4p>   A10 引导启动
+  turdus_merula.exe irecovery -q                 查询 DFU 设备信息
+  turdus_merula.exe usbmuxd 27016                启动 usbmuxd_lite 守护进程
+  turdus_merula.exe sendboot / sendpongo / tetherpongo / reccmd / envtool ...
+  其余参数直接原样传给对应子工具。
+
+二、是否支持完美降级
+------------------------------------------------------------
+支持两种模式，取决于你有没有目标版本对应的 SHSH2 票据：
+
+1) 完美降级（有 SHSH2，推荐）
+   命令使用 -w / --downgrade 并 --load-shsh 指定票据。
+   降级完成后可以自由关机、重启，不需要电脑每次引导。
+   前提：SHSH2 必须是你这台设备（ECID 匹配）在目标版本保存的票据，
+   且设备的 ApNonce / generator 与该票据一致；固件 IPSW 必须与票据版本一致。
+
+2) 不完美降级（无 SHSH2，引导式降级）
+   命令使用 -o / --tethered，借助最新签名的票据刷入任意官方固件。
+   每次关机或重启后都必须连接电脑重新引导才能开机，属于不完美降级。
+   A10 建议至少 iOS 12 及以上目标版本；降级到 iOS 10 时部分基带可能无法激活。
+
+3) 芯片支持范围（重要，如实说明）
+   Windows 版目前仅实现了 A10 / A10X 设备降级：
+     iPhone 7 / 7 Plus、iPad 6 / 7、iPad Pro 10.5 英寸
+   A9 / A9X（iPhone 6s / 6s Plus / SE 一代、iPad 5、iPad Pro 9.7/12.9 一代）
+   在 Windows 版中会明确提示 "A9/A9X downgrade is not implemented in this Windows
+   build yet"，需要改用 macOS / Linux 官方原版才能降级。
+   A11 及更高芯片不支持乌鸦。
+
+三、前置条件（必须满足，否则会失败）
+------------------------------------------------------------
+1. 安装 imagxhci 内核驱动（https://github.com/Magpie0817/imagxhci，建议 1.0.0.84+）
+   并开启 Windows 测试签名：
+     以管理员身份打开 CMD，执行：bcdedit /set testsigning on
+     然后重启电脑。驱动未运行时程序找不到 \\.\ImagXhci，会直接报错。
+2. 关闭 AppleMobileDeviceService（或用 usbmuxd 27016 避免 27015 端口冲突）；
+   不要在 pwn 进行中同时运行 usbmuxd_lite，会争抢 EP0。
+3. 设备进入 DFU / pwned DFU；程序检测到普通 A10 DFU 时会自动执行 imagxhci checkm8。
+   若需手动：turdus_merula.exe turdusra1n -D
+4. 降级会清空设备全部数据，务必提前备份。
+5. 请关闭杀毒软件对临时目录的拦截。
+
+四、降级参数怎么输入（A10 / A10X 示例）
+------------------------------------------------------------
+先查看 SHSH2 中的 generator（用文本编辑器搜索 "generator"，形如 0x4bb8834ba6444b50）。
+固定 G 值：Windows 乌鸦端口未内置 turdusra1n -b <generator> 参数，
+需要先用已保存 SHSH 对应的 generator 让设备 ApNonce 与票据匹配
+（可先在可越狱系统用 GeneratorAutoSetter 固定，再用 futurerestore.exe
+ --use-pwndfu --set-nonce=0x<16位G值> 设置），再进入 DFU 执行下列命令。
+
+【完美降级：有 SHSH2】
+  turdus_merula.exe -w --load-shsh "C:\shsh\iPhone9,1_13.7.shsh2" "D:\ipsw\iPhone9,1_13.7.ipsw"
+  若提示 SEP / 基带不兼容，可指定覆盖：
+  turdus_merula.exe -w --load-shsh "目标.shsh2" --bbfw "基带.bbfw" --bbfw-manifest "基带BuildManifest.plist" "目标.ipsw"
+
+【不完美降级：无 SHSH2，每次重启需电脑引导】
+  turdus_merula.exe -o "D:\ipsw\iPhone9,1_12.5.7.ipsw"
+
+【降级后每次开机引导（A10）】
+  turdus_merula.exe turdusra1n -t "iBoot.img4" -i "SEP.img4" -p "SEP.im4p"
+
+【常用附加参数】
+  -i, --ecid ECID              多设备时指定 ECID
+  -y, --no-input               非交互模式（会跳过安全确认，慎用）
+  -d, --debug                  输出调试日志
+  --logfile=PATH               保存日志到指定文件
+  -C, --cache-path DIR         指定解包缓存目录
+  --allow-unsupport            允许刷入不受支持的目标版本
+  --show-hash                  显示内嵌 Pongo / sep_racer 等模块 SHA2-384 校验值
+  --get-shcblock / --get-pteblock  A9/A9X SEPROM 块获取（仅 macOS/Linux 原版有效）
+
+五、常见问题
+------------------------------------------------------------
+* "Powered by imagxhci" 后找不到设备：imagxhci 驱动未安装或未启动，或测试签名未开启。
+* "You need to put your device into pwned DFU mode"：设备不是 pwned DFU，
+  先执行 turdusra1n -D 或重启进 DFU 让主程序自动 pwn。
+* "A9/A9X downgrade is not implemented in this Windows build yet"：
+  Windows 端口不支持 A9/A9X，请用 macOS/Linux 原版。
+* 降级到 iOS 10 基带激活失败：目标版本与最新可用基带不兼容，A10 设备建议 iOS 12+。
+* 刷机中途报错：SEPROM 利用有概率失败，重进 DFU 后重试即可。
+* 本说明为纯文本 UTF-8 编码，可用记事本直接打开。
+
+============================================================
+来源：turdus merula v1.3r3（sep.lol）+ Magpie0817/turduswin
+Windows 构建：q112339/futurerestore Actions 工作流 turdus-win.yml
+============================================================
