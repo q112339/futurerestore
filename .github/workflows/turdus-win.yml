@@ -18,11 +18,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup MSYS2 (MINGW64 minimal)
+      - name: Setup MSYS2 (UCRT64 minimal)
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
-          suppress-deprecation-warnings: msystem-mingw64
+          msystem: UCRT64
           update: false
           install: >-
             base-devel
@@ -32,21 +31,22 @@ jobs:
             curl
             patch
 
-      - name: Install MINGW64 build packages (per-package, non-fatal report)
+      - name: Link /mingw64 -> /ucrt64 and install UCRT64 build packages
         run: |
+          [ -e /mingw64 ] || ln -s /ucrt64 /mingw64
           failed=""
           for p in autoconf automake libtool pkgconf make \
-                   mingw-w64-x86_64-gcc \
-                   mingw-w64-x86_64-libplist \
-                   mingw-w64-x86_64-libimobiledevice \
-                   mingw-w64-x86_64-libusbmuxd \
-                   mingw-w64-x86_64-libimobiledevice-glue \
-                   mingw-w64-x86_64-libtatsu \
-                   mingw-w64-x86_64-libzip \
-                   mingw-w64-x86_64-openssl \
-                   mingw-w64-x86_64-zlib \
-                   mingw-w64-x86_64-libcurl \
-                   mingw-w64-x86_64-libzstd; do
+                   mingw-w64-ucrt-x86_64-gcc \
+                   mingw-w64-ucrt-x86_64-libplist \
+                   mingw-w64-ucrt-x86_64-libimobiledevice \
+                   mingw-w64-ucrt-x86_64-libusbmuxd \
+                   mingw-w64-ucrt-x86_64-libimobiledevice-glue \
+                   mingw-w64-ucrt-x86_64-libtatsu \
+                   mingw-w64-ucrt-x86_64-libzip \
+                   mingw-w64-ucrt-x86_64-openssl \
+                   mingw-w64-ucrt-x86_64-zlib \
+                   mingw-w64-ucrt-x86_64-libcurl \
+                   mingw-w64-ucrt-x86_64-libzstd; do
             if ! pacman -S --noconfirm --needed --disable-download-timeout "$p" >/tmp/pac_$p.log 2>&1; then
               failed="$failed $p"
               echo "::warning title=pacman failed for $p::$(tail -c 400 /tmp/pac_$p.log | tr '\n' ' ')"
@@ -85,22 +85,22 @@ jobs:
       - name: Build libirecovery (imagxhci backend)
         run: |
           set -euxo pipefail
-          (cd tw/libirecovery && ./autogen.sh && ./configure --prefix=/mingw64 && make -j$(nproc) && make install && ls -la tools/ 2>&1 | tail -20) 2>&1 | tee /tmp/step1.log || { echo "::error title=libirecovery failed::$(tail -c 1500 /tmp/step1.log | tr '\n' ' ')"; exit 1; }
+          ([ -e /mingw64 ] || ln -s /ucrt64 /mingw64; cd tw/libirecovery && ./autogen.sh && ./configure --prefix=/mingw64 && make -j$(nproc) && make install && ls -la tools/ 2>&1 | tail -20) 2>&1 | tee /tmp/step1.log || { echo "::error title=libirecovery failed::$(tail -c 1500 /tmp/step1.log | tr '\n' ' ')"; exit 1; }
 
       - name: Build libfragmentzip (turdus fork)
         run: |
           set -euxo pipefail
-          (git clone --depth 1 -b non-libgeneral https://github.com/turdus-m3rula/libfragmentzip.git lfz && cd lfz && patch -p1 < ../tw/patches/libfragmentzip-windows-pack.patch && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README && (./autogen.sh || autoreconf -fi) && ./configure --prefix=/mingw64 && make -j$(nproc) && make install) 2>&1 | tee /tmp/step2.log || { echo "::error title=libfragmentzip failed::$(tail -c 1500 /tmp/step2.log | tr '\n' ' ')"; exit 1; }
+          ([ -e /mingw64 ] || ln -s /ucrt64 /mingw64; git clone --depth 1 -b non-libgeneral https://github.com/turdus-m3rula/libfragmentzip.git lfz && cd lfz && patch -p1 < ../tw/patches/libfragmentzip-windows-pack.patch && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README && (./autogen.sh || autoreconf -fi) && ./configure --prefix=/mingw64 && make -j$(nproc) && make install) 2>&1 | tee /tmp/step2.log || { echo "::error title=libfragmentzip failed::$(tail -c 1500 /tmp/step2.log | tr '\n' ' ')"; exit 1; }
 
       - name: Build idevicerestore fork (turdus_merula.exe)
         run: |
           set -euxo pipefail
-          (cd tw/idevicerestore && echo "1.3r3" > .tarball-version && ./autogen.sh && export PKG_CONFIG_PATH="/mingw64/lib/pkgconfig:/mingw64/share/pkgconfig:${PKG_CONFIG_PATH:-}" && ./configure --prefix=/mingw64 --with-turdusmerula && make -j$(nproc) && ls -la src/turdus_merula.exe && ./src/turdus_merula.exe --version | head -5) 2>&1 | tee /tmp/step3.log || { echo "::error title=idevicerestore failed::$(tail -c 1800 /tmp/step3.log | tr '\n' ' ')"; exit 1; }
+          ([ -e /mingw64 ] || ln -s /ucrt64 /mingw64; cd tw/idevicerestore && echo "1.3r3" > .tarball-version && ./autogen.sh && export PKG_CONFIG_PATH="/mingw64/lib/pkgconfig:/mingw64/share/pkgconfig:${PKG_CONFIG_PATH:-}" && ./configure --prefix=/mingw64 --with-turdusmerula && make -j$(nproc) && ls -la src/turdus_merula.exe && ./src/turdus_merula.exe --version | head -5) 2>&1 | tee /tmp/step3.log || { echo "::error title=idevicerestore failed::$(tail -c 1800 /tmp/step3.log | tr '\n' ' ')"; exit 1; }
 
       - name: Build usbmuxd_lite and tether helpers
         run: |
           set -euxo pipefail
-          (cd tw/usbmuxd_lite && bash build.sh && cd ../tools && export IRECV_PREFIX=/mingw64/lib && bash build.sh && ls -la *.exe) 2>&1 | tee /tmp/step4.log || { echo "::error title=helpers failed::$(tail -c 1500 /tmp/step4.log | tr '\n' ' ')"; exit 1; }
+          ([ -e /mingw64 ] || ln -s /ucrt64 /mingw64; cd tw/usbmuxd_lite && bash build.sh && cd ../tools && export IRECV_PREFIX=/mingw64/lib && bash build.sh && ls -la *.exe) 2>&1 | tee /tmp/step4.log || { echo "::error title=helpers failed::$(tail -c 1500 /tmp/step4.log | tr '\n' ' ')"; exit 1; }
 
       - name: Collect binaries and runtime DLLs
         run: |
