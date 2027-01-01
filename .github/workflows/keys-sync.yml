@@ -29,7 +29,6 @@ jobs:
           src, out = 'keys_src', 'out'
           os.makedirs(out + '/firmware', exist_ok=True)
           os.makedirs(out + '/device', exist_ok=True)
-          # futurerestore passes boardconfig only for these A9 boards
           boards = {
               'iPhone8,1': ['n71ap', 'n71map'],
               'iPhone8,2': ['n69ap', 'n69uap'],
@@ -111,4 +110,4 @@ jobs:
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "https://api.github.com/repos/q112339/futurerestore/actions/workflows/build-321.yml/dispatches" \
             -d '{"ref":"master"}'
-          echo "build-321.yml dispatched (final v2.0.0 tolerant restore handoff)"
+          echo "build-321.yml dispatched (Gitee key source + restore-mode probe)"
