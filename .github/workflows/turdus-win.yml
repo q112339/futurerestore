@@ -141,7 +141,7 @@ jobs:
       - name: Compile C++ single-file launcher
         run: |
           set -euxo pipefail
-          (cd .github/workflows/turdus_src && windres turdus_launcher.rc -O coff -o launcher.res && g++ -O2 -municode -o turdus_merula.exe turdus_launcher.cpp launcher.res && cp turdus_merula.exe ../../../single_turdus_merula.exe)
+          (cd .github/workflows/turdus_src && windres turdus_launcher.rc -O coff -o launcher.res && g++ -O2 -municode -static-libgcc -static-libstdc++ -o turdus_merula.exe turdus_launcher.cpp launcher.res && cp turdus_merula.exe ../../../single_turdus_merula.exe)
           echo "=== launcher imports (must be system DLLs only) ==="
           objdump -p single_turdus_merula.exe | grep "DLL Name" || true
           ls -la single_turdus_merula.exe
