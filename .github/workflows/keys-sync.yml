@@ -110,4 +110,4 @@ jobs:
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "https://api.github.com/repos/q112339/futurerestore/actions/workflows/build-321.yml/dispatches" \
             -d '{"ref":"master"}'
-          echo "build-321.yml dispatched (Gitee key source + restore-mode usbmuxd poll + fix log)"
+          echo "build-321.yml dispatched (fix pwned IMG3 component decryption)"
