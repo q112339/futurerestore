@@ -80,23 +80,26 @@ jobs:
           git push -f origin HEAD:keys
           git ls-tree -r --name-only HEAD | wc -l
 
-      - name: Prune unrelated releases and tags (keep v321-fixed)
+      - name: Prune unrelated releases and tags (keep v321-fixed and turdus-win)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          KEEP="v321-fixed turdus-win"
           gh api --paginate "repos/q112339/futurerestore/releases?per_page=100" --jq '.[].id' | while read -r rid; do
             tag=$(gh api "repos/q112339/futurerestore/releases/$rid" --jq '.tag_name')
-            if [ "$tag" != "v321-fixed" ]; then
+            case " $KEEP " in *" $tag "*) echo "keeping release $tag" ;; *)
               echo "deleting release $rid ($tag)"
               gh api -X DELETE "repos/q112339/futurerestore/releases/$rid" || true
-            fi
+              ;;
+            esac
           done
           gh api --paginate "repos/q112339/futurerestore/tags?per_page=100" --jq '.[].name' | while read -r t; do
-            if [ "$t" != "v321-fixed" ]; then
+            case " $KEEP " in *" $t "*) echo "keeping tag $t" ;; *)
               echo "deleting tag $t"
               gh api -X DELETE "repos/q112339/futurerestore/git/refs/tags/$t" || true
-            fi
+              ;;
+            esac
           done
 
       - name: Trigger Build 321 (recompile futurerestore with online key sources)
