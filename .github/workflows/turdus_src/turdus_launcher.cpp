@@ -1,8 +1,8 @@
 // turdus_merula.exe - single-file C++ launcher for the Windows user-mode turdus merula port.
 // Embeds the complete runtime (core exe, helper exes, UCRT64 DLLs, Chinese manual) as
-// RCDATA resource ID 1 (a ZIP created with Windows bsdtar), extracts to a unique temp
+// RCDATA resource ID 1 (a ZIP created with Python zipfile), extracts to a unique temp
 // directory, forwards the command line, waits, then removes the temp directory.
-// Build: g++ -O2 -municode -o turdus_merula.exe turdus_launcher.cpp launcher.res
+// Build: g++ -O2 -municode -static-libgcc -static-libstdc++ -o turdus_merula.exe turdus_launcher.cpp launcher.res
 #include <windows.h>
 #include <cstdio>
 #include <cstdlib>
@@ -112,7 +112,8 @@ static void PrintHelp() {
         L"本文件已内嵌全部运行库与辅助工具，无需额外 DLL。\n"
         L"前置条件：必须先安装 imagxhci 内核驱动并开启 Windows 测试签名。\n\n"
         L"常用命令：\n"
-        L"  turdus_merula.exe                       显示本帮助 + 主程序帮助\n"
+        L"  turdus_merula.exe                       显示本帮助\n"
+        L"  turdus_merula.exe core --help            显示主程序完整参数\n"
         L"  turdus_merula.exe readme                显示中文详细使用说明\n"
         L"  turdus_merula.exe -v                    显示版本\n"
         L"  turdus_merula.exe -w --load-shsh <shsh2> <ipsw>   有 SHSH 完美降级\n"
