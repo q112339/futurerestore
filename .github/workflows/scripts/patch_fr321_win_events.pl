@@ -1,6 +1,8 @@
 # Patch futurerestore v2.0.0 (Build_321) for Windows:
 # 1) auto-detect pwned DFU mode (kDFU via kloader+pwnediBSS OR checkm8 via ipwndfu)
 #    from the USB serial string, so no exploit-specific flag is required;
+#    probe both the existing client and a fresh irecv handle (Windows libusb
+#    sometimes leaves serial_string empty on the idevicerestore handle);
 # 2) Windows WinUSB/libusbK can drop libusb hotplug events -> actively probe the
 #    device mode before failing the iBSS boot handoff.
 # MSYS2 CLANG64 has perl (base-devel) but no python3, so use perl here.
@@ -33,15 +35,27 @@ my $new0 = <<'NEW0';
 #ifdef HAVE_LIBIPATCHER
     // Auto-detect pwned DFU from the USB serial string: works for both
     // kDFU (kloader + pwnediBSS) and checkm8 (ipwndfu), no manual mode flag.
-    if (_client->mode == MODE_DFU && _client->dfu && _client->dfu->client) {
-        const struct irecv_device_info *pwnInfo = irecv_get_device_info(_client->dfu->client);
-        const char *pwnSerial = (pwnInfo && pwnInfo->serial_string) ? pwnInfo->serial_string : NULL;
+    const char *pwnSerial = NULL;
+    irecv_client_t pwnProbe = NULL;
+    if (_client->mode == MODE_DFU) {
+        if (_client->dfu && _client->dfu->client) {
+            const struct irecv_device_info *pwnInfo = irecv_get_device_info(_client->dfu->client);
+            if (pwnInfo && pwnInfo->serial_string) pwnSerial = pwnInfo->serial_string;
+        }
+        if (!pwnSerial && irecv_open_with_ecid(&pwnProbe, 0) == IRECV_E_SUCCESS && pwnProbe) {
+            const struct irecv_device_info *pwnInfo = irecv_get_device_info(pwnProbe);
+            if (pwnInfo && pwnInfo->serial_string) pwnSerial = pwnInfo->serial_string;
+        }
         if (pwnSerial && strstr(pwnSerial, "PWND:")) {
             _isPwnDfu = true;
             _enterPwnRecoveryRequested = true;
             info("[AUTO] pwned DFU detected (%s): %s\n",
                  strstr(pwnSerial, "checkm8") ? "checkm8" : "kDFU/Odysseus", pwnSerial);
+        } else {
+            info("[AUTO] plain DFU detected%s; device is NOT pwned yet (enter kDFU via kloader+pwnediBSS or checkm8 via ipwndfu first)\n",
+                 pwnSerial ? "" : " (serial unavailable)");
         }
+        if (pwnProbe) irecv_close(pwnProbe);
     }
 #endif
 NEW0
