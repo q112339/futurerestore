@@ -144,7 +144,7 @@ jobs:
           grep -n 'Windows build by 斯蒂芬周' fr321/src/main.cpp
           # Windows libusb hotplug events can be dropped with WinUSB/libusbK;
           # actively probe device mode before failing the iBSS boot handoff.
-          python3 .github/workflows/scripts/patch_fr321_win_events.py
+          perl .github/workflows/scripts/patch_fr321_win_events.pl
           # upstream CMakeLists 的 -arch ${ARCH} 仅适用于 macOS clang，Windows CLANG64 clang 不接受
           sed -i 's|-arch ${ARCH} ||g' fr321/CMakeLists.txt
           # 新版 CLANG64 clang 不再传递包含 free() 的头文件，补上 stdlib.h
