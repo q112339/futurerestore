@@ -10,19 +10,30 @@
 #include <string>
 #include <vector>
 
-static void PrintW(const wchar_t* s) {
-    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
-    DWORD n = (DWORD)wcslen(s);
+static void WriteWide(HANDLE h, const wchar_t* s, DWORD n) {
+    if (h == INVALID_HANDLE_VALUE || n == 0) return;
+    DWORD mode = 0;
+    if (GetConsoleMode(h, &mode)) {
+        DWORD written = 0;
+        WriteConsoleW(h, s, n, &written, NULL);
+        return;
+    }
+    int bytes = WideCharToMultiByte(CP_UTF8, 0, s, (int)n, NULL, 0, NULL, NULL);
+    if (bytes <= 0) return;
+    std::vector<char> buf(bytes);
+    WideCharToMultiByte(CP_UTF8, 0, s, (int)n, &buf[0], bytes, NULL, NULL);
     DWORD written = 0;
-    if (h != INVALID_HANDLE_VALUE) WriteConsoleW(h, s, n, &written, NULL);
+    WriteFile(h, &buf[0], (DWORD)bytes, &written, NULL);
+}
+
+static void PrintW(const wchar_t* s) {
+    WriteWide(GetStdHandle(STD_OUTPUT_HANDLE), s, (DWORD)wcslen(s));
 }
 
 static void PrintErrW(const wchar_t* s) {
     HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
-    DWORD n = (DWORD)wcslen(s);
-    DWORD written = 0;
     if (h == INVALID_HANDLE_VALUE) h = GetStdHandle(STD_OUTPUT_HANDLE);
-    if (h != INVALID_HANDLE_VALUE) WriteConsoleW(h, s, n, &written, NULL);
+    WriteWide(h, s, (DWORD)wcslen(s));
 }
 
 static std::wstring QuoteArg(const std::wstring& a) {
@@ -112,7 +123,7 @@ static void PrintHelp() {
         L"本文件已内嵌全部运行库与辅助工具，无需额外 DLL。\n"
         L"前置条件：必须先安装 imagxhci 内核驱动并开启 Windows 测试签名。\n\n"
         L"常用命令：\n"
-        L"  turdus_merula.exe                       显示本帮助\n"
+        L"  turdus_merula.exe                       显示本帮助（core --help 看完整参数）\n"
         L"  turdus_merula.exe core --help            显示主程序完整参数\n"
         L"  turdus_merula.exe readme                显示中文详细使用说明\n"
         L"  turdus_merula.exe -v                    显示版本\n"
@@ -136,6 +147,7 @@ int wmain(int argc, wchar_t** argv) {
 
     if (argc == 1) {
         PrintHelp();
+        return 0;
     } else {
         std::wstring a1 = args[1];
         if (a1 == L"help" || a1 == L"-h" || a1 == L"--help") {
@@ -198,9 +210,7 @@ int wmain(int argc, wchar_t** argv) {
                 if (wlen > 0) {
                     std::vector<wchar_t> wbuf(wlen);
                     MultiByteToWideChar(CP_UTF8, 0, buf, (int)n, &wbuf[0], wlen);
-                    HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
-                    DWORD wr = 0;
-                    WriteConsoleW(h, &wbuf[0], wlen, &wr, NULL);
+                    WriteWide(GetStdHandle(STD_OUTPUT_HANDLE), &wbuf[0], (DWORD)wlen);
                 }
             }
             CloseHandle(f);
