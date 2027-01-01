@@ -45,8 +45,8 @@ jobs:
                    mingw-w64-ucrt-x86_64-libzip \
                    mingw-w64-ucrt-x86_64-openssl \
                    mingw-w64-ucrt-x86_64-zlib \
-                   mingw-w64-ucrt-x86_64-libcurl \
-                   mingw-w64-ucrt-x86_64-libzstd; do
+                   mingw-w64-ucrt-x86_64-curl \
+                   mingw-w64-ucrt-x86_64-zstd; do
             if ! pacman -S --noconfirm --needed --disable-download-timeout "$p" >/tmp/pac_$p.log 2>&1; then
               failed="$failed $p"
               echo "::warning title=pacman failed for $p::$(tail -c 400 /tmp/pac_$p.log | tr '\n' ' ')"
@@ -85,7 +85,7 @@ jobs:
       - name: Build libirecovery (imagxhci backend)
         run: |
           set -euxo pipefail
-          ([ -e /mingw64 ] || ln -s /ucrt64 /mingw64; cd tw/libirecovery && ./autogen.sh && ./configure --prefix=/mingw64 && make -j$(nproc) && make install && ls -la tools/ 2>&1 | tail -20) 2>&1 | tee /tmp/step1.log || { echo "::error title=libirecovery failed::$(tail -c 1500 /tmp/step1.log | tr '\n' ' ')"; exit 1; }
+          ([ -e /mingw64 ] || ln -s /ucrt64 /mingw64; mkdir -p tw/libirecovery/m4; curl -fsSL -o tw/libirecovery/m4/as-compiler-flag.m4 https://raw.githubusercontent.com/turdus-m3rula/libirecovery/sephaxx/m4/as-compiler-flag.m4; cd tw/libirecovery && ./autogen.sh && ./configure --prefix=/mingw64 && make -j$(nproc) && make install && ls -la tools/ 2>&1 | tail -20) 2>&1 | tee /tmp/step1.log || { echo "::error title=libirecovery failed::$(tail -c 1500 /tmp/step1.log | tr '\n' ' ')"; exit 1; }
 
       - name: Build libfragmentzip (turdus fork)
         run: |
