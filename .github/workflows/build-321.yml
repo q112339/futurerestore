@@ -93,8 +93,9 @@ jobs:
           cd ..
           ls -la dep_root/lib/libfragmentzip.a
 
-      # BUG 2 修复：固件解密 key 三源故障转移（主源=本仓库 keys 分支全量密钥库）
-      #   raw.githubusercontent.com -> cdn.jsdelivr.net -> 随包本地 127.0.0.1:8888
+      # BUG 2 修复：固件解密 key 三源故障转移
+      #   主源 Gitee https://gitee.com/q112339/futurerestore-keys/raw/master/firmware/
+      #   第二源 GitHub keys 分支，第三源随包本地 127.0.0.1:8888
       - name: Fix 2 (firmware keys) rebuild libipatcher.a
         run: |
           set -euxo pipefail
@@ -114,14 +115,14 @@ jobs:
             for i in $(seq $COUNT 90); do git commit --allow-empty -m "bump $i" >/dev/null; done
           fi
           sed -i \
-            -e 's|https://api.m1sta.xyz/wikiproxy/|https://raw.githubusercontent.com/q112339/futurerestore/keys/firmware/|g' \
-            -e 's|"localhost:8888/firmware/"|"https://cdn.jsdelivr.net/gh/q112339/futurerestore@keys/firmware/"|g' \
-            -e 's|"localhost:8888/device/"|"https://raw.githubusercontent.com/q112339/futurerestore/keys/device/"|g' \
+            -e 's|https://api.m1sta.xyz/wikiproxy/|https://gitee.com/q112339/futurerestore-keys/raw/master/firmware/|g' \
+            -e 's|"localhost:8888/firmware/"|"https://raw.githubusercontent.com/q112339/futurerestore/keys/firmware/"|g' \
+            -e 's|"localhost:8888/device/"|"https://gitee.com/q112339/futurerestore-keys/raw/master/device/"|g' \
             -e 's|https://firmware-keys.ipsw.me/firmware/|http://127.0.0.1:8888/firmware/|g' \
             -e 's|https://firmware-keys.ipsw.me/device/|http://127.0.0.1:8888/device/|g' \
             libipatcher/libipatcher.cpp
+          grep -n 'gitee.com/q112339/futurerestore-keys/raw/master/firmware' libipatcher/libipatcher.cpp
           grep -n 'raw.githubusercontent.com/q112339/futurerestore/keys' libipatcher/libipatcher.cpp
-          grep -n 'cdn.jsdelivr.net/gh/q112339/futurerestore@keys' libipatcher/libipatcher.cpp
           grep -n '127.0.0.1:8888' libipatcher/libipatcher.cpp
           (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
             [ -n "$f" ] && sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
@@ -263,14 +264,20 @@ jobs:
           futurerestore Windows x86_64 v2.0.0 Build 321 (FIXED) — by 斯蒂芬周
           基准：futurerestore/futurerestore @ 22a5d89b（Build_321-RELEASE）
 
-          本版仅修复两个 BUG：
+          本版修复记录（按时间如实列出）：
           1. -22：libfragmentzip 下载 IPSW 时 TLS 证书校验失败，已关闭 Peer/Host 校验并重编 libfragmentzip.a。
-          2. 固件解密 key 失效：api.m1sta.xyz 已失效、firmware-keys.ipsw.me 返回空；
-             已重编 libipatcher.a 实现三源故障转移：本仓库 keys 分支全量密钥库
-             (raw.githubusercontent.com) -> jsDelivr CDN -> 随包本地 127.0.0.1:8888。
-             直接运行 futurerestore.exe 即可联网取 key；离线时用 run_futurerestore.bat
-             自动启动本地密钥服务（keys_repo 来自 Legacy-iOS-Kit-Keys）作为兜底。
-          单文件静态 exe，无需额外 DLL。
+          2. 固件解密 key：libipatcher 三源故障转移，主源为 Gitee 国内密钥库
+             https://gitee.com/q112339/futurerestore-keys/raw/master/firmware/
+             第二源 GitHub keys 分支，第三源随包本地 127.0.0.1:8888 兜底；
+             key 与 tihmstar/fwkeydb 逐字节一致。国内网络可直接取 key。
+          3. kDFU(kloader+pwnediBSS) / checkm8 自动识别：读 USB serial 的 PWND: 判定，
+             日志打印 [AUTO] pwned DFU detected (kDFU/Odysseus|checkm8) 或 [AUTO] plain DFU detected。
+          4. Windows libusb 热插拔事件丢失宽容（移植 ClassicRestore 32 位引擎行为）：
+             iBSS/iBEC 断开/重连改为 2 秒等待 + 主动探测 + (continuing) 继续，
+             dfu_client_new / recovery_client_new 最多 20 次 × 1 秒重试，
+             recovery_enter_restore 失败仅告警继续，
+             restore-mode 等待同样改为主动探测，不再因事件丢失误报失败。
+          5. 单文件静态 exe（仅系统 DLL 导入），Odysseus 32-bit / 64-bit support: yes。
           EOF
           if [ -f "/c/Program Files/7-Zip/7z.exe" ]; then
             (cd dist && "/c/Program Files/7-Zip/7z.exe" a -tzip "../futurerestore-Build321-FIXED-by-斯蒂芬周.zip" futurerestore)
@@ -290,11 +297,19 @@ jobs:
           overwriteFiles: true
           name: futurerestore Windows x86_64 v2.0.0 Build 321 FIXED (-22 + 固件解密key, by 斯蒂芬周)
           body: |
-            基于 cryptiiiic Build_321（futurerestore/futurerestore @ 22a5d89b）仅修复两个 BUG，署名 by 斯蒂芬周：
-            1. 修复 -22：libfragmentzip TLS 证书校验失败；
-            2. 修复固件解密 key 失效：libipatcher 改为三源故障转移，主源为本仓库 keys 分支
-               全量密钥库（raw.githubusercontent.com），其次 jsDelivr CDN，最后随包本地服务兜底。
-            单文件 exe 可独立联网取 key；完整打包 zip 另含离线密钥库与 run_futurerestore.bat。
+            基于 cryptiiiic Build_321（futurerestore/futurerestore @ 22a5d89b）修复，署名 by 斯蒂芬周。
+            全部修复记录（如实填写，随每次构建更新）：
+            1. -22：libfragmentzip TLS 证书校验失败 → 关闭 Peer/Host 校验并重编 libfragmentzip.a。
+            2. 固件解密 key：libipatcher 三源故障转移，主源改为国内 Gitee
+               https://gitee.com/q112339/futurerestore-keys/raw/master/firmware/
+               第二源 GitHub keys 分支（raw.githubusercontent.com/q112339/futurerestore/keys），
+               第三源随包本地 127.0.0.1:8888；key 与 fwkeydb 逐字节一致。
+            3. kDFU(kloader+pwnediBSS) 与 checkm8 自动识别：USB serial 含 PWND: 即自动进入 pwnRecovery，
+               打印 [AUTO] pwned DFU detected (kDFU/Odysseus|checkm8) / [AUTO] plain DFU detected。
+            4. Windows 热插拔事件宽容：iBSS/iBEC 2 秒等待+主动探测 (continuing)、
+               dfu/recovery client 20 次重试、recovery_enter_restore 告警继续、restore-mode 主动探测。
+            5. 单文件静态 exe（仅系统 DLL），Odysseus 32-bit/64-bit 支持 yes。
+            单文件 exe 直接联网（走 Gitee）取 key；离线时可用完整 zip 内 run_futurerestore.bat + keys_repo。
           prerelease: false
           draft: false
           files: |
