@@ -148,6 +148,7 @@ jobs:
           perl .github/workflows/scripts/patch_fr321_win_events.pl
           perl .github/workflows/scripts/patch_fr321_decrypt.pl
           perl .github/workflows/scripts/patch_fr321_win64.pl
+          perl .github/workflows/scripts/patch_fr321_fwjson.pl
           # upstream CMakeLists 的 -arch ${ARCH} 仅适用于 macOS clang，Windows CLANG64 clang 不接受
           sed -i 's|-arch ${ARCH} ||g' fr321/CMakeLists.txt
           # 新版 CLANG64 clang 不再传递包含 free() 的头文件，补上 stdlib.h
@@ -209,6 +210,12 @@ jobs:
           "/c/Windows/System32/fsutil.exe" file createnew large_test.bin 3100000000
           /tmp/lfs_test.exe large_test.bin
           rm -f large_test.bin /tmp/lfs_test.exe /tmp/lfs_test.c
+          grep -n "gitee.com/q112339/futurerestore-keys/raw/master/meta/firmwares.json" fr321/external/tsschecker/tsschecker/tsschecker.c
+          grep -n "CURLOPT_TIMEOUT, 180L" fr321/external/tsschecker/tsschecker/download.c
+          wget -q -T 20 -t 2 -O /tmp/fwjson_mirror.json "https://gitee.com/q112339/futurerestore-keys/raw/master/meta/firmwares.json"
+          test $(wc -c < /tmp/fwjson_mirror.json) -gt 1000000
+          cp /tmp/fwjson_mirror.json firmwares.json
+          ls -la firmwares.json
 
       # 打包：单文件静态 exe + 本地固件解密密钥库与一键启动脚本
       - name: Assemble package
@@ -219,6 +226,7 @@ jobs:
           rm -rf dist && mkdir -p dist/futurerestore
           cp build321/src/futurerestore.exe "dist/futurerestore/futurerestore.exe"
           cp build321/src/futurerestore.exe "futurerestore-Windows-x86_64-v2.0.0-Build_321-FIXED-by-斯蒂芬周.exe"
+          cp firmwares.json dist/futurerestore/firmwares.json
           git clone --depth 1 https://github.com/LukeZGD/Legacy-iOS-Kit-Keys.git dist/futurerestore/keys_repo
           rm -rf dist/futurerestore/keys_repo/.git
           cat > dist/futurerestore/serve_keys.ps1 << 'EOF'
@@ -320,6 +328,11 @@ jobs:
              Windows CLANG64 下 stat() 默认 32 位 off_t，超过 2GB 的 IPSW（如 iPhone 7 iOS 14.6
              约 3.4GB）触发 EOVERFLOW；全工程统一加入 -D_FILE_OFFSET_BITS=64
              -D_LARGEFILE64_SOURCE=1 -D_LARGEFILE_SOURCE，并在 CI 用 3.1GB 文件实测 stat 通过。
+          10. 18F72 等版本报 [Error] failed to download file from=https://api.ipsw.me/v2.1/firmwares.json/condensed
+              CURLcode=28：api.ipsw.me 国内超时且旧实现会先清空缓存文件导致解析失败；
+              现改为三源依次尝试：Gitee 镜像 https://gitee.com/q112339/futurerestore-keys/raw/master/meta/firmwares.json
+              → jsDelivr → api.ipsw.me，超时 180 秒，下载到 .part 成功后再替换缓存（失败不再破坏已有缓存）；
+              离线/缓存路径仍为 %TEMP%\firmwares.json，压缩包内与 Release 附件均附带 firmwares.json。
           EOF
           if [ -f "/c/Program Files/7-Zip/7z.exe" ]; then
             (cd dist && "/c/Program Files/7-Zip/7z.exe" a -tzip "../futurerestore-Build321-FIXED-by-斯蒂芬周.zip" futurerestore)
@@ -364,12 +377,16 @@ jobs:
             9. 64 位大 IPSW 打不开（ipsw_open: value too large / Invalid archive）：Windows CLANG64
                的 stat() 默认 32 位 off_t，>2GB 固件（如 iPhone 7 iOS 14.6 约 3.4GB）溢出；
                全工程统一加 -D_FILE_OFFSET_BITS=64 -D_LARGEFILE64_SOURCE=1 并 CI 实测 3.1GB 文件通过。
+            10. firmwares.json 下载失败（CURLcode=28，[TSSC] parsing firmware.json failed）：api.ipsw.me 国内超时，
+               且旧实现下载前先清空缓存；现改为 Gitee 镜像 → jsDelivr → api.ipsw.me 三源依次尝试、
+               超时 180 秒、.part 原子替换保留缓存；离线可把附件 firmwares.json 放到 %TEMP%\firmwares.json。
             单文件 exe 直接联网（走 Gitee）取 key；离线时可用完整 zip 内 run_futurerestore.bat + keys_repo。
           prerelease: false
           draft: false
           files: |
             futurerestore-Windows-x86_64-v2.0.0-Build_321-FIXED-by-斯蒂芬周.exe
             futurerestore-Build321-FIXED-by-斯蒂芬周.zip
+            firmwares.json
 
       - uses: actions/upload-artifact@v4
         with:
