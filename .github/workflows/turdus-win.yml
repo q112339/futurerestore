@@ -144,6 +144,11 @@ jobs:
           (cd .github/workflows/turdus_src && windres turdus_launcher.rc -O coff -o launcher.res && g++ -O2 -municode -static-libgcc -static-libstdc++ -o turdus_merula.exe turdus_launcher.cpp launcher.res && cp turdus_merula.exe ../../../single_turdus_merula.exe)
           echo "=== launcher imports (must be system DLLs only) ==="
           objdump -p single_turdus_merula.exe | grep "DLL Name" || true
+          echo "=== launcher smoke test ==="
+          ./single_turdus_merula.exe readme > readme_test.txt
+          ./single_turdus_merula.exe -v > ver_test.txt
+          echo "::notice title=launcher selftest::readme=$(wc -c < readme_test.txt) bytes, version=$(head -2 ver_test.txt | tr '\n' ' ')"
+          head -2 ver_test.txt
           ls -la single_turdus_merula.exe
 
       - name: Create final release zip (Python zipfile)
