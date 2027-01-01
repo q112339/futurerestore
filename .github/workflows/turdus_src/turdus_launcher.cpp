@@ -189,7 +189,15 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     std::wstring root = dir + L"\\turdus";
-    std::wstring readme = root + L"\\使用说明.txt";
+    std::wstring readme;
+    {
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW((root + L"\\*.txt").c_str(), &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            readme = root + L"\\" + fd.cFileName;
+            FindClose(h);
+        }
+    }
     std::wstring target = root + L"\\turdus_merula_core.exe";
     size_t argStart = 1;
 
