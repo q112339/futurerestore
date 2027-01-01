@@ -276,8 +276,14 @@ jobs:
              iBSS/iBEC 断开/重连改为 2 秒等待 + 主动探测 + (continuing) 继续，
              dfu_client_new / recovery_client_new 最多 20 次 × 1 秒重试，
              recovery_enter_restore 失败仅告警继续，
-             restore-mode 等待同样改为主动探测，不再因事件丢失误报失败。
+             restore-mode 等待改为 2 秒探测后交给 usbmuxd 轮询。
           5. 单文件静态 exe（仅系统 DLL 导入），Odysseus 32-bit / 64-bit support: yes。
+          6. restore-mode 连接失败修复：bootx 后设备新枚举的 restore 模式 PID 被 libirecovery 判为
+             RECOVERY，且热插拔事件不可靠，idevicerestore 首次连接失败即抛
+             Unable to connect to device in restore mode (line=1551)；
+             现改为与 ClassicRestore 经典引擎一致：restore_open_with_timeout 轮询 usbmuxd 的
+             restored 服务（每秒 1 次、最多 180 秒），期间打印
+             Waiting for device to enter restore mode...，连上后继续恢复。
           EOF
           if [ -f "/c/Program Files/7-Zip/7z.exe" ]; then
             (cd dist && "/c/Program Files/7-Zip/7z.exe" a -tzip "../futurerestore-Build321-FIXED-by-斯蒂芬周.zip" futurerestore)
@@ -307,8 +313,11 @@ jobs:
             3. kDFU(kloader+pwnediBSS) 与 checkm8 自动识别：USB serial 含 PWND: 即自动进入 pwnRecovery，
                打印 [AUTO] pwned DFU detected (kDFU/Odysseus|checkm8) / [AUTO] plain DFU detected。
             4. Windows 热插拔事件宽容：iBSS/iBEC 2 秒等待+主动探测 (continuing)、
-               dfu/recovery client 20 次重试、recovery_enter_restore 告警继续、restore-mode 主动探测。
+               dfu/recovery client 20 次重试、recovery_enter_restore 告警继续、restore-mode 2 秒探测。
             5. 单文件静态 exe（仅系统 DLL），Odysseus 32-bit/64-bit 支持 yes。
+            6. restore-mode 连接失败：bootx 后设备在 libirecovery 里仍显示 RECOVERY（新枚举 PID 属恢复区间），
+               idevicerestore 首次 usbmuxd 连接失败即报 Unable to connect to device in restore mode；
+               已改为轮询 usbmuxd restored 服务（每秒，最多 180 秒），与 ClassicRestore 经典引擎一致。
             单文件 exe 直接联网（走 Gitee）取 key；离线时可用完整 zip 内 run_futurerestore.bat + keys_repo。
           prerelease: false
           draft: false
