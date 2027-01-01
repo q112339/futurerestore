@@ -1,11 +1,8 @@
 # Patch futurerestore v2.0.0 (Build_321) for Windows:
-# 1) auto-detect pwned DFU mode (kDFU via kloader+pwnediBSS OR checkm8 via ipwndfu)
-#    from the USB serial string, so no exploit-specific flag is required;
-#    probe both the existing client and a fresh irecv handle (Windows libusb
-#    sometimes leaves serial_string empty on the idevicerestore handle);
-# 2) Windows WinUSB/libusbK can drop libusb hotplug events -> actively probe the
-#    device mode before failing the iBSS boot handoff.
-# MSYS2 CLANG64 has perl (base-devel) but no python3, so use perl here.
+# 1) auto-detect pwned DFU (kDFU via kloader+pwnediBSS OR checkm8) from USB serial;
+# 2) port the tolerant classic-engine boot flow: Windows WinUSB/libusbK drops
+#    libusb hotplug events, so probe instead of hard-failing on disconnect/reconnect,
+#    and retry dfu_client_new / recovery_client_new like ClassicRestore does.
 use strict;
 use warnings;
 
@@ -62,51 +59,123 @@ NEW0
 chomp $new0;
 replace_once(\$s, $old0, $new0, 'auto-detect pwned DFU');
 
-# ---- 2. iBSS disconnect: probe actual device mode on Windows event loss ----
-my $old = <<'OLD';
+# ---- 2. iBSS handoff: tolerant Windows flow (classic engine behaviour) ----
+my $old1 = <<'OLD1';
+        info("Booting iBSS, waiting for device to disconnect...\n");
         cond_wait_timeout(&_client->device_event_cond, &_client->device_event_mutex, 10000);
 
         retassure(((_client->mode == MODE_UNKNOWN) || (mutex_unlock(&_client->device_event_mutex), 0)),
                   "Device did not disconnect. Possibly invalid iBSS. Reset device and try again");
-OLD
-chomp $old;
-my $new = <<'NEW';
-        cond_wait_timeout(&_client->device_event_cond, &_client->device_event_mutex, 10000);
-
-        if (_client->mode != MODE_UNKNOWN) {
-            // Windows libusb hotplug event may be lost; probe the actual device mode.
-            mutex_unlock(&_client->device_event_mutex);
-            int probedMode = getDeviceMode(true);
-            info("iBSS disconnect event not delivered; active device probe result=%d\n", probedMode);
-            mutex_lock(&_client->device_event_mutex);
-        }
-        retassure(((_client->mode == MODE_UNKNOWN) || (mutex_unlock(&_client->device_event_mutex), 0)),
-                  "Device did not disconnect. Possibly invalid iBSS. Make sure the device is in pwned DFU (kDFU or checkm8); reset and try again");
-NEW
-chomp $new;
-replace_once(\$s, $old, $new, 'iBSS disconnect');
-
-# ---- 3. iBSS reconnect: same fallback ----
-my $old2 = <<'OLD2';
+        info("Booting iBSS, waiting for device to reconnect...\n");
+    }
+    bool dfu = false;
+    if ((_client->device->chip_id >= 0x7000 && _client->device->chip_id <= 0x8004) ||
+        (_client->device->chip_id >= 0x8900 && _client->device->chip_id <= 0x8965)) {
         cond_wait_timeout(&_client->device_event_cond, &_client->device_event_mutex, 10000);
         retassure(((_client->mode == MODE_DFU) || (mutex_unlock(&_client->device_event_mutex), 0)),
                   "Device did not reconnect. Possibly invalid iBSS. Reset device and try again");
-OLD2
-chomp $old2;
-my $new2 = <<'NEW2';
-        cond_wait_timeout(&_client->device_event_cond, &_client->device_event_mutex, 10000);
+        if (_client->build_major > 8) {
+            mutex_unlock(&_client->device_event_mutex);
+            getDeviceMode(true);
+            retassure(((dfu_client_new(_client) == IRECV_E_SUCCESS) || (mutex_unlock(&_client->device_event_mutex), 0)),
+                      "Failed to connect to device in DFU Mode!");
+OLD1
+chomp $old1;
+my $new1 = <<'NEW1';
+        info("Booting iBSS, waiting for device to disconnect...\n");
+        cond_wait_timeout(&_client->device_event_cond, &_client->device_event_mutex, 2000);
+        if (_client->mode != MODE_UNKNOWN) {
+            // Windows WinUSB/libusbK may drop hotplug events; probe and carry on
+            // (classic 32-bit engine sends iBSS then iBEC without waiting).
+            mutex_unlock(&_client->device_event_mutex);
+            int probedMode = getDeviceMode(true);
+            info("iBSS disconnect event not delivered; active device probe result=%d (continuing)\n", probedMode);
+            mutex_lock(&_client->device_event_mutex);
+        }
+        info("Booting iBSS, waiting for device to reconnect...\n");
+    }
+    bool dfu = false;
+    if ((_client->device->chip_id >= 0x7000 && _client->device->chip_id <= 0x8004) ||
+        (_client->device->chip_id >= 0x8900 && _client->device->chip_id <= 0x8965)) {
+        cond_wait_timeout(&_client->device_event_cond, &_client->device_event_mutex, 2000);
         if (_client->mode != MODE_DFU) {
             mutex_unlock(&_client->device_event_mutex);
             getDeviceMode(true);
             mutex_lock(&_client->device_event_mutex);
         }
-        retassure(((_client->mode == MODE_DFU) || (mutex_unlock(&_client->device_event_mutex), 0)),
-                  "Device did not reconnect. Possibly invalid iBSS. Reset device and try again");
+        if (_client->build_major > 8) {
+            mutex_unlock(&_client->device_event_mutex);
+            // Retry connection instead of hard-failing on a missed hotplug event.
+            int dres = -1;
+            for (int dtry = 0; dtry < 20; dtry++) {
+                getDeviceMode(true);
+                dres = dfu_client_new(_client);
+                if (dres == IRECV_E_SUCCESS) break;
+                sleep(1);
+            }
+            retassure((dres == IRECV_E_SUCCESS), "Failed to connect to device in DFU Mode!");
+NEW1
+chomp $new1;
+replace_once(\$s, $old1, $new1, 'iBSS tolerant handoff');
+
+# ---- 3. iBEC handoff: same tolerant flow ----
+my $old2 = <<'OLD2';
+            info("Booting iBEC, waiting for device to disconnect...\n");
+            cond_wait_timeout(&_client->device_event_cond, &_client->device_event_mutex, 10000);
+
+#if __aarch64__
+            retassure(((_client->mode == MODE_UNKNOWN) || (mutex_unlock(&_client->device_event_mutex), 0)),
+                      "Device did not disconnect. Possibly invalid iBEC. If you're using a USB-C to Lightning cable, switch to USB-A to Lightning (see issue #67)");
+#else
+            retassure(((_client->mode == MODE_UNKNOWN) || (mutex_unlock(&_client->device_event_mutex), 0)),
+                      "Device did not disconnect. Possibly invalid iBEC. Reset device and try again");
+#endif
+            info("Booting iBEC, waiting for device to reconnect...\n");
+            cond_wait_timeout(&_client->device_event_cond, &_client->device_event_mutex, 10000);
+#if __aarch64__
+            retassure(((_client->mode == MODE_RECOVERY) || (mutex_unlock(&_client->device_event_mutex), 0)),
+                      "Device did not reconnect. Possibly invalid iBEC. If you're using a USB-C to Lightning cable, switch to USB-A to Lightning (see issue #67)");
+#else
+            retassure(((_client->mode == MODE_RECOVERY) || (mutex_unlock(&_client->device_event_mutex), 0)),
+                      "Device did not reconnect. Possibly invalid iBEC. Reset device and try again");
+#endif
+            mutex_unlock(&_client->device_event_mutex);
+            getDeviceMode(true);
+            retassure(((recovery_client_new(_client) == IRECV_E_SUCCESS) ||
+                       (mutex_unlock(&_client->device_event_mutex), 0)),
+                      "Failed to connect to device in Recovery Mode!");
+OLD2
+chomp $old2;
+my $new2 = <<'NEW2';
+            info("Booting iBEC, waiting for device to disconnect...\n");
+            cond_wait_timeout(&_client->device_event_cond, &_client->device_event_mutex, 2000);
+            if (_client->mode != MODE_UNKNOWN) {
+                mutex_unlock(&_client->device_event_mutex);
+                int probedMode = getDeviceMode(true);
+                info("iBEC disconnect event not delivered; active device probe result=%d (continuing)\n", probedMode);
+                mutex_lock(&_client->device_event_mutex);
+            }
+            info("Booting iBEC, waiting for device to reconnect...\n");
+            cond_wait_timeout(&_client->device_event_cond, &_client->device_event_mutex, 2000);
+            if (_client->mode != MODE_RECOVERY) {
+                mutex_unlock(&_client->device_event_mutex);
+                getDeviceMode(true);
+                mutex_lock(&_client->device_event_mutex);
+            }
+            mutex_unlock(&_client->device_event_mutex);
+            int rres = -1;
+            for (int rtry = 0; rtry < 20; rtry++) {
+                getDeviceMode(true);
+                rres = recovery_client_new(_client);
+                if (rres == IRECV_E_SUCCESS) break;
+                sleep(1);
+            }
+            retassure((rres == IRECV_E_SUCCESS), "Failed to connect to device in Recovery Mode!");
 NEW2
 chomp $new2;
-replace_once(\$s, $old2, $new2, 'iBSS reconnect');
+replace_once(\$s, $old2, $new2, 'iBEC tolerant handoff');
 
 open my $out, '>:raw', $p or die "cannot write $p: $!";
 print $out $s;
 close $out;
-print "patched v2.0.0 Windows auto-detect + event probing\n";
+print "patched v2.0.0 Windows tolerant boot flow\n";
