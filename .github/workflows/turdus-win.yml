@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup MSYS2 (MINGW64)
+      - name: Setup MSYS2 (MINGW64 minimal)
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
@@ -31,21 +31,29 @@ jobs:
             unzip
             curl
             patch
-            autoconf
-            automake
-            libtool
-            pkgconf
-            make
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-libplist
-            mingw-w64-x86_64-libusbmuxd
-            mingw-w64-x86_64-libimobiledevice
-            mingw-w64-x86_64-libimobiledevice-glue
-            mingw-w64-x86_64-libzip
-            mingw-w64-x86_64-openssl
-            mingw-w64-x86_64-zlib
-            mingw-w64-x86_64-libcurl
-            mingw-w64-x86_64-libzstd
+
+      - name: Install MINGW64 build packages (per-package, non-fatal report)
+        run: |
+          failed=""
+          for p in autoconf automake libtool pkgconf make \
+                   mingw-w64-x86_64-gcc \
+                   mingw-w64-x86_64-libplist \
+                   mingw-w64-x86_64-libimobiledevice \
+                   mingw-w64-x86_64-libusbmuxd \
+                   mingw-w64-x86_64-libimobiledevice-glue \
+                   mingw-w64-x86_64-libtatsu \
+                   mingw-w64-x86_64-libzip \
+                   mingw-w64-x86_64-openssl \
+                   mingw-w64-x86_64-zlib \
+                   mingw-w64-x86_64-libcurl \
+                   mingw-w64-x86_64-libzstd; do
+            if ! pacman -S --noconfirm --needed --disable-download-timeout "$p" >/tmp/pac_$p.log 2>&1; then
+              failed="$failed $p"
+              echo "::warning title=pacman failed for $p::$(tail -c 400 /tmp/pac_$p.log | tr '\n' ' ')"
+            fi
+          done
+          echo "pacman failed list: [$failed]"
+          for b in gcc g++ pkg-config autoconf make; do command -v $b || echo "MISSING TOOL $b"; done
 
       - uses: actions/setup-python@v5
         with:
@@ -55,61 +63,44 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          python -m pip install --quiet zstandard
-          $url = 'https://sep.lol/files/releases/v1.3r3/92e743ea87b3286aad9f24699ef6344f5eb12c9200a55733d4ad174563bc406182f499a8bb8950623d382fdfad504543/turdus_m3rula_v1.3_1fc7203b_linux-amd64.tar.gz'
-          curl.exe -L --retry 5 --retry-delay 3 -o official.tar.gz $url
-          New-Item -ItemType Directory -Force -Path official | Out-Null
-          tar -xzf official.tar.gz -C official
-          git clone https://github.com/Magpie0817/turduswin.git tw
-          git -C tw checkout daa308f9961240f036e98c6173443fbc8cf3e897
-          $bin = Get-ChildItem official -Recurse -File -Filter turdus_merula | Select-Object -First 1
-          if (-not $bin) { throw 'official turdus_merula binary not found in archive' }
-          Write-Host "official binary: $($bin.FullName) ($($bin.Length) bytes)"
-          python tw\idevicerestore\src\stuff\extract_blobs.py $bin.FullName tw\idevicerestore\src\stuff
-          Get-ChildItem tw\idevicerestore\src\stuff\*_bin.c | Select-Object Name, Length
+          try {
+            python -m pip install --quiet zstandard
+            $url = 'https://sep.lol/files/releases/v1.3r3/92e743ea87b3286aad9f24699ef6344f5eb12c9200a55733d4ad174563bc406182f499a8bb8950623d382fdfad504543/turdus_m3rula_v1.3_1fc7203b_linux-amd64.tar.gz'
+            curl.exe -L --retry 5 --retry-delay 3 -o official.tar.gz $url
+            if ((Get-Item official.tar.gz).Length -lt 5000000) { throw "official.tar.gz too small: $((Get-Item official.tar.gz).Length)" }
+            New-Item -ItemType Directory -Force -Path official | Out-Null
+            tar -xzf official.tar.gz -C official
+            git clone https://github.com/Magpie0817/turduswin.git tw
+            git -C tw checkout daa308f9961240f036e98c6173443fbc8cf3e897
+            $bin = Get-ChildItem official -Recurse -File -Filter turdus_merula | Select-Object -First 1
+            if (-not $bin) { Get-ChildItem official -Recurse | ForEach-Object { $_.FullName }; throw 'official turdus_merula binary not found in archive' }
+            Write-Host "official binary: $($bin.FullName) ($($bin.Length) bytes)"
+            python tw\idevicerestore\src\stuff\extract_blobs.py $bin.FullName tw\idevicerestore\src\stuff
+            Get-ChildItem tw\idevicerestore\src\stuff\*_bin.c | Select-Object Name, Length
+          } catch {
+            Write-Host "::error title=blob extraction failed::$($_.Exception.Message)"
+            throw
+          }
 
       - name: Build libirecovery (imagxhci backend)
         run: |
           set -euxo pipefail
-          cd tw/libirecovery
-          ./autogen.sh
-          ./configure --prefix=/mingw64
-          make -j$(nproc)
-          make install
-          ls -la tools/irecovery.exe tools/.libs/irecovery.exe 2>/dev/null || true
+          (cd tw/libirecovery && ./autogen.sh && ./configure --prefix=/mingw64 && make -j$(nproc) && make install && ls -la tools/ 2>&1 | tail -20) 2>&1 | tee /tmp/step1.log || { echo "::error title=libirecovery failed::$(tail -c 1500 /tmp/step1.log | tr '\n' ' ')"; exit 1; }
 
       - name: Build libfragmentzip (turdus fork)
         run: |
           set -euxo pipefail
-          git clone --depth 1 -b non-libgeneral https://github.com/turdus-m3rula/libfragmentzip.git lfz
-          cd lfz
-          patch -p1 < ../tw/patches/libfragmentzip-windows-pack.patch
-          mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
-          (./autogen.sh || autoreconf -fi)
-          ./configure --prefix=/mingw64
-          make -j$(nproc)
-          make install
+          (git clone --depth 1 -b non-libgeneral https://github.com/turdus-m3rula/libfragmentzip.git lfz && cd lfz && patch -p1 < ../tw/patches/libfragmentzip-windows-pack.patch && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README && (./autogen.sh || autoreconf -fi) && ./configure --prefix=/mingw64 && make -j$(nproc) && make install) 2>&1 | tee /tmp/step2.log || { echo "::error title=libfragmentzip failed::$(tail -c 1500 /tmp/step2.log | tr '\n' ' ')"; exit 1; }
 
       - name: Build idevicerestore fork (turdus_merula.exe)
         run: |
           set -euxo pipefail
-          cd tw/idevicerestore
-          echo "1.3r3" > .tarball-version
-          ./autogen.sh
-          export PKG_CONFIG_PATH="/mingw64/lib/pkgconfig:/mingw64/share/pkgconfig:${PKG_CONFIG_PATH:-}"
-          ./configure --prefix=/mingw64 --with-turdusmerula
-          make -j$(nproc)
-          ls -la src/turdus_merula.exe
-          ./src/turdus_merula.exe --version | head -5 || true
+          (cd tw/idevicerestore && echo "1.3r3" > .tarball-version && ./autogen.sh && export PKG_CONFIG_PATH="/mingw64/lib/pkgconfig:/mingw64/share/pkgconfig:${PKG_CONFIG_PATH:-}" && ./configure --prefix=/mingw64 --with-turdusmerula && make -j$(nproc) && ls -la src/turdus_merula.exe && ./src/turdus_merula.exe --version | head -5) 2>&1 | tee /tmp/step3.log || { echo "::error title=idevicerestore failed::$(tail -c 1800 /tmp/step3.log | tr '\n' ' ')"; exit 1; }
 
       - name: Build usbmuxd_lite and tether helpers
         run: |
           set -euxo pipefail
-          cd tw/usbmuxd_lite && bash build.sh
-          cd ../tools
-          export IRECV_PREFIX=/mingw64/lib
-          bash build.sh
-          ls -la *.exe
+          (cd tw/usbmuxd_lite && bash build.sh && cd ../tools && export IRECV_PREFIX=/mingw64/lib && bash build.sh && ls -la *.exe) 2>&1 | tee /tmp/step4.log || { echo "::error title=helpers failed::$(tail -c 1500 /tmp/step4.log | tr '\n' ' ')"; exit 1; }
 
       - name: Collect binaries and runtime DLLs
         run: |
@@ -118,7 +109,7 @@ jobs:
           cp tw/idevicerestore/src/turdus_merula.exe dist/turdus/
           cp tw/usbmuxd_lite/usbmuxd_lite.exe dist/turdus/
           cp tw/tools/*.exe dist/turdus/
-          if [ -f tw/libirecovery/tools/.libs/irecovery.exe ]; then cp tw/libirecovery/tools/.libs/irecovery.exe dist/turdus/; elif [ -f tw/libirecovery/tools/irecovery.exe ]; then cp tw/libirecovery/tools/irecovery.exe dist/turdus/; fi
+          for cand in tw/libirecovery/tools/.libs/irecovery.exe tw/libirecovery/tools/irecovery.exe; do [ -f "$cand" ] && cp "$cand" dist/turdus/ && break; done
           cp tw/README.md dist/turdus/README.turduswin.md
           collect() {
             for dll in $(ldd "$1" 2>/dev/null | awk '/=>/ {print $3}' | grep -E '^/(mingw64|ucrt64)' | sort -u); do
@@ -138,7 +129,7 @@ jobs:
           Binaries: turdus_merula.exe, turdusra1n.exe, usbmuxd_lite.exe, sendboot.exe, sendpongo.exe, tetherpongo.exe, reccmd.exe, envtool.exe, irecovery.exe
           NOTE: libirecovery here talks to the imagxhci kernel driver (\\.\ImagXhci), not to Apple's USB driver.
           Install the imagxhci driver first (see https://github.com/Magpie0817/imagxhci) with test signing enabled.
-          Embedded blobs (Pongo/sep_racer/kpf/overlay/union/cpf) were extracted from official turdus_merula v1.3r3.
+          Embedded blobs (Pongo, sep_racer, kpf, overlay, union, cpf) were extracted from official turdus_merula v1.3r3.
           EOF
           ls -la dist/turdus | head -60
           cd dist
