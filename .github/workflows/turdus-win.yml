@@ -22,6 +22,7 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
+          suppress-deprecation-warnings: true
           update: true
           install: >-
             base-devel
@@ -36,18 +37,15 @@ jobs:
             pkgconf
             make
             mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-pkgconf
             mingw-w64-x86_64-libplist
             mingw-w64-x86_64-libusbmuxd
             mingw-w64-x86_64-libimobiledevice
             mingw-w64-x86_64-libimobiledevice-glue
-            mingw-w64-x86_64-libtatsu
             mingw-w64-x86_64-libzip
             mingw-w64-x86_64-openssl
             mingw-w64-x86_64-zlib
             mingw-w64-x86_64-libcurl
             mingw-w64-x86_64-libzstd
-            mingw-w64-x86_64-zstd
 
       - uses: actions/setup-python@v5
         with:
@@ -122,21 +120,18 @@ jobs:
           cp tw/tools/*.exe dist/turdus/
           if [ -f tw/libirecovery/tools/.libs/irecovery.exe ]; then cp tw/libirecovery/tools/.libs/irecovery.exe dist/turdus/; elif [ -f tw/libirecovery/tools/irecovery.exe ]; then cp tw/libirecovery/tools/irecovery.exe dist/turdus/; fi
           cp tw/README.md dist/turdus/README.turduswin.md
-          # collect runtime DLLs (ldd closure) for every exe
           collect() {
             for dll in $(ldd "$1" 2>/dev/null | awk '/=>/ {print $3}' | grep -E '^/(mingw64|ucrt64)' | sort -u); do
               base=$(basename "$dll")
               if [ ! -f "dist/turdus/$base" ]; then cp -f "$dll" "dist/turdus/"; fi
             done
           }
-          touch dist/turdus/.collect_marker
           while true; do
             before=$(ls dist/turdus/*.dll 2>/dev/null | wc -l)
             for exe in dist/turdus/*.exe dist/turdus/*.dll; do [ -f "$exe" ] && collect "$exe"; done
             after=$(ls dist/turdus/*.dll 2>/dev/null | wc -l)
             [ "$before" = "$after" ] && break
           done
-          rm -f dist/turdus/.collect_marker
           cat > dist/turdus/BUILD-INFO.txt << 'EOF'
           turdus merula Windows user-mode build (from Magpie0817/turduswin, commit daa308f9)
           Built by GitHub Actions for q112339/futurerestore.
@@ -145,9 +140,10 @@ jobs:
           Install the imagxhci driver first (see https://github.com/Magpie0817/imagxhci) with test signing enabled.
           Embedded blobs (Pongo/sep_racer/kpf/overlay/union/cpf) were extracted from official turdus_merula v1.3r3.
           EOF
-          ls -la dist/turdus | head -50
-          cd dist && "/c/Program Files/7-Zip/7z.exe" a -tzip "../turdus-win.zip" turdus 2>/dev/null || (cd dist && zip -rq "../turdus-win.zip" turdus)
-          ls -la turdus-win.zip 2>/dev/null || ls -la ../turdus-win.zip
+          ls -la dist/turdus | head -60
+          cd dist
+          if [ -x "/c/Program Files/7-Zip/7z.exe" ]; then "/c/Program Files/7-Zip/7z.exe" a -tzip "../turdus-win.zip" turdus; else zip -rq "../turdus-win.zip" turdus; fi
+          cd .. && ls -la turdus-win.zip
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
