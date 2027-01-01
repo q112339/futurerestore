@@ -1,0 +1,176 @@
+name: Build turdus merula Windows port (turduswin)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/turdus-win.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-turdus:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSYS2 (MINGW64)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            base-devel
+            git
+            tar
+            unzip
+            curl
+            patch
+            autoconf
+            automake
+            libtool
+            pkgconf
+            make
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-libplist
+            mingw-w64-x86_64-libusbmuxd
+            mingw-w64-x86_64-libimobiledevice
+            mingw-w64-x86_64-libimobiledevice-glue
+            mingw-w64-x86_64-libtatsu
+            mingw-w64-x86_64-libzip
+            mingw-w64-x86_64-openssl
+            mingw-w64-x86_64-zlib
+            mingw-w64-x86_64-libcurl
+            mingw-w64-x86_64-libzstd
+            mingw-w64-x86_64-zstd
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Fetch official turdus_merula (v1.3r3 linux-amd64) and extract embedded blobs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --quiet zstandard
+          $url = 'https://sep.lol/files/releases/v1.3r3/92e743ea87b3286aad9f24699ef6344f5eb12c9200a55733d4ad174563bc406182f499a8bb8950623d382fdfad504543/turdus_m3rula_v1.3_1fc7203b_linux-amd64.tar.gz'
+          curl.exe -L --retry 5 --retry-delay 3 -o official.tar.gz $url
+          New-Item -ItemType Directory -Force -Path official | Out-Null
+          tar -xzf official.tar.gz -C official
+          git clone https://github.com/Magpie0817/turduswin.git tw
+          git -C tw checkout daa308f9961240f036e98c6173443fbc8cf3e897
+          $bin = Get-ChildItem official -Recurse -File -Filter turdus_merula | Select-Object -First 1
+          if (-not $bin) { throw 'official turdus_merula binary not found in archive' }
+          Write-Host "official binary: $($bin.FullName) ($($bin.Length) bytes)"
+          python tw\idevicerestore\src\stuff\extract_blobs.py $bin.FullName tw\idevicerestore\src\stuff
+          Get-ChildItem tw\idevicerestore\src\stuff\*_bin.c | Select-Object Name, Length
+
+      - name: Build libirecovery (imagxhci backend)
+        run: |
+          set -euxo pipefail
+          cd tw/libirecovery
+          ./autogen.sh
+          ./configure --prefix=/mingw64
+          make -j$(nproc)
+          make install
+          ls -la tools/irecovery.exe tools/.libs/irecovery.exe 2>/dev/null || true
+
+      - name: Build libfragmentzip (turdus fork)
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 -b non-libgeneral https://github.com/turdus-m3rula/libfragmentzip.git lfz
+          cd lfz
+          patch -p1 < ../tw/patches/libfragmentzip-windows-pack.patch
+          mkdir -p m4 && touch AUTHORS ChangeLog NEWS README
+          (./autogen.sh || autoreconf -fi)
+          ./configure --prefix=/mingw64
+          make -j$(nproc)
+          make install
+
+      - name: Build idevicerestore fork (turdus_merula.exe)
+        run: |
+          set -euxo pipefail
+          cd tw/idevicerestore
+          echo "1.3r3" > .tarball-version
+          ./autogen.sh
+          export PKG_CONFIG_PATH="/mingw64/lib/pkgconfig:/mingw64/share/pkgconfig:${PKG_CONFIG_PATH:-}"
+          ./configure --prefix=/mingw64 --with-turdusmerula
+          make -j$(nproc)
+          ls -la src/turdus_merula.exe
+          ./src/turdus_merula.exe --version | head -5 || true
+
+      - name: Build usbmuxd_lite and tether helpers
+        run: |
+          set -euxo pipefail
+          cd tw/usbmuxd_lite && bash build.sh
+          cd ../tools
+          export IRECV_PREFIX=/mingw64/lib
+          bash build.sh
+          ls -la *.exe
+
+      - name: Collect binaries and runtime DLLs
+        run: |
+          set -euxo pipefail
+          rm -rf dist && mkdir -p dist/turdus
+          cp tw/idevicerestore/src/turdus_merula.exe dist/turdus/
+          cp tw/usbmuxd_lite/usbmuxd_lite.exe dist/turdus/
+          cp tw/tools/*.exe dist/turdus/
+          if [ -f tw/libirecovery/tools/.libs/irecovery.exe ]; then cp tw/libirecovery/tools/.libs/irecovery.exe dist/turdus/; elif [ -f tw/libirecovery/tools/irecovery.exe ]; then cp tw/libirecovery/tools/irecovery.exe dist/turdus/; fi
+          cp tw/README.md dist/turdus/README.turduswin.md
+          # collect runtime DLLs (ldd closure) for every exe
+          collect() {
+            for dll in $(ldd "$1" 2>/dev/null | awk '/=>/ {print $3}' | grep -E '^/(mingw64|ucrt64)' | sort -u); do
+              base=$(basename "$dll")
+              if [ ! -f "dist/turdus/$base" ]; then cp -f "$dll" "dist/turdus/"; fi
+            done
+          }
+          touch dist/turdus/.collect_marker
+          while true; do
+            before=$(ls dist/turdus/*.dll 2>/dev/null | wc -l)
+            for exe in dist/turdus/*.exe dist/turdus/*.dll; do [ -f "$exe" ] && collect "$exe"; done
+            after=$(ls dist/turdus/*.dll 2>/dev/null | wc -l)
+            [ "$before" = "$after" ] && break
+          done
+          rm -f dist/turdus/.collect_marker
+          cat > dist/turdus/BUILD-INFO.txt << 'EOF'
+          turdus merula Windows user-mode build (from Magpie0817/turduswin, commit daa308f9)
+          Built by GitHub Actions for q112339/futurerestore.
+          Binaries: turdus_merula.exe, turdusra1n.exe, usbmuxd_lite.exe, sendboot.exe, sendpongo.exe, tetherpongo.exe, reccmd.exe, envtool.exe, irecovery.exe
+          NOTE: libirecovery here talks to the imagxhci kernel driver (\\.\ImagXhci), not to Apple's USB driver.
+          Install the imagxhci driver first (see https://github.com/Magpie0817/imagxhci) with test signing enabled.
+          Embedded blobs (Pongo/sep_racer/kpf/overlay/union/cpf) were extracted from official turdus_merula v1.3r3.
+          EOF
+          ls -la dist/turdus | head -50
+          cd dist && "/c/Program Files/7-Zip/7z.exe" a -tzip "../turdus-win.zip" turdus 2>/dev/null || (cd dist && zip -rq "../turdus-win.zip" turdus)
+          ls -la turdus-win.zip 2>/dev/null || ls -la ../turdus-win.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: turdus-win
+          path: turdus-win.zip
+
+      - name: Publish turdus-win release
+        uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/master'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: turdus-win
+          allowUpdates: true
+          overwriteFiles: true
+          name: turdus merula Windows port (A9-A10X SEP bypass tool)
+          body: |
+            Windows user-mode build of the turdus merula port (Magpie0817/turduswin @ daa308f9):
+            turdus_merula.exe, turdusra1n.exe, usbmuxd_lite.exe, sendboot/sendpongo/tetherpongo/reccmd/envtool.exe, irecovery.exe + runtime DLLs.
+            Embedded modules (Pongo, sep_racer, kpf, overlays, cpf) extracted from official turdus_merula v1.3r3.
+            Requires the imagxhci kernel driver (test signing) - see https://github.com/Magpie0817/imagxhci
+          prerelease: false
+          draft: false
+          files: |
+            turdus-win.zip
