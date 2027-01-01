@@ -12,6 +12,7 @@ my $root = "fr321/external/tsschecker/tsschecker";
     my $new = <<'EOF';
 char *getFirmwareJson(){
     static const char *urls[] = {
+        "http://127.0.0.1:8888/meta/firmwares.json",
         "https://gitee.com/q112339/futurerestore-keys/raw/master/meta/firmwares.json",
         "https://cdn.jsdelivr.net/gh/q112339/futurerestore-keys@master/meta/firmwares.json",
         "https://api.ipsw.me/v2.1/firmwares.json/condensed",
@@ -65,7 +66,7 @@ EOF
     open(my $out, '>', "$root/tsschecker.c") or die $!;
     print $out $s;
     close($out);
-    print "patched tsschecker.c getFirmwareJson (3 sources, cache preserved)\n";
+    print "patched tsschecker.c getFirmwareJson (local + 3 remote sources, cache preserved)\n";
 }
 
 # --- download.c: longer timeout, redirects, temp .part file, TLS relax ---
