@@ -4,7 +4,8 @@
 #    libusb hotplug events, so probe instead of hard-failing on disconnect/reconnect,
 #    and retry dfu_client_new / recovery_client_new like ClassicRestore does;
 # 3) idevicerestore's recovery_enter_restore() waits 30s on the same hotplug event
-#    before 'bootx'; tolerate its timeout and let restore_device() reconnect via usbmuxd.
+#    before 'bootx'; tolerate its timeout and let restore_device() reconnect via usbmuxd;
+# 4) the restore-mode wait (180s) uses the same hotplug event; probe and continue.
 use strict;
 use warnings;
 
@@ -192,6 +193,33 @@ my $new3 = <<'NEW3';
 NEW3
 chomp $new3;
 replace_once(\$s, $old3, $new3, 'recovery_enter_restore tolerant');
+
+# ---- 5. restore-mode wait: probe instead of hard-failing on hotplug event loss ----
+my $old4 = <<'OLD4';
+    mutex_lock(&client->device_event_mutex);
+    debug("Waiting for device to enter restore mode...\n");
+    cond_wait_timeout(&client->device_event_cond, &client->device_event_mutex, 180000);
+    retassure((client->mode == MODE_RESTORE || (mutex_unlock(&client->device_event_mutex), 0)),
+              "Unable to place device into restore mode");
+    mutex_unlock(&client->device_event_mutex);
+OLD4
+chomp $old4;
+my $new4 = <<'NEW4';
+    mutex_lock(&client->device_event_mutex);
+    debug("Waiting for device to enter restore mode...\n");
+    cond_wait_timeout(&client->device_event_cond, &client->device_event_mutex, 180000);
+    if (client->mode != MODE_RESTORE) {
+        // Windows libusb hotplug events may be lost; probe and continue, because
+        // restore_device() reconnects via usbmuxd anyway.
+        mutex_unlock(&client->device_event_mutex);
+        int probedMode = getDeviceMode(true);
+        info("Restore-mode event not delivered; active device probe result=%d (continuing to restore_device)\n", probedMode);
+        mutex_lock(&client->device_event_mutex);
+    }
+    mutex_unlock(&client->device_event_mutex);
+NEW4
+chomp $new4;
+replace_once(\$s, $old4, $new4, 'restore-mode tolerant wait');
 
 open my $out, '>:raw', $p or die "cannot write $p: $!";
 print $out $s;
