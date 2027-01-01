@@ -81,6 +81,25 @@ jobs:
           git push -f origin HEAD:keys
           git ls-tree -r --name-only HEAD | wc -l
 
+      - name: Prune unrelated releases and tags (keep v321-fixed)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/q112339/futurerestore/releases?per_page=100" --jq '.[].id' | while read -r rid; do
+            tag=$(gh api "repos/q112339/futurerestore/releases/$rid" --jq '.tag_name')
+            if [ "$tag" != "v321-fixed" ]; then
+              echo "deleting release $rid ($tag)"
+              gh api -X DELETE "repos/q112339/futurerestore/releases/$rid" || true
+            fi
+          done
+          gh api --paginate "repos/q112339/futurerestore/tags?per_page=100" --jq '.[].name' | while read -r t; do
+            if [ "$t" != "v321-fixed" ]; then
+              echo "deleting tag $t"
+              gh api -X DELETE "repos/q112339/futurerestore/git/refs/tags/$t" || true
+            fi
+          done
+
       - name: Trigger Build 321 (recompile futurerestore with online key sources)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -92,4 +111,4 @@ jobs:
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "https://api.github.com/repos/q112339/futurerestore/actions/workflows/build-321.yml/dispatches" \
             -d '{"ref":"master"}'
-          echo "build-321.yml dispatched (v2.0.0 tolerant boot flow, overwrite release assets)"
+          echo "build-321.yml dispatched (final v2.0.0 tolerant restore handoff)"
