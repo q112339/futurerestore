@@ -397,6 +397,24 @@ jobs:
             futurerestore-Windows-x86_64-v2.0.0-Build_321-FIXED-by-斯蒂芬周.exe
             futurerestore-Build321-FIXED-by-斯蒂芬周.zip
 
+      - name: Remove obsolete release assets (keep single exe + offline zip only)
+        if: github.ref == 'refs/heads/master'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $h = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json"; "User-Agent" = "ci" }
+          try {
+            $rel = Invoke-RestMethod -Headers $h -Uri "https://api.github.com/repos/q112339/futurerestore/releases/tags/v321-fixed"
+            $assets = Invoke-RestMethod -Headers $h -Uri "https://api.github.com/repos/q112339/futurerestore/releases/$($rel.id)/assets"
+            foreach ($a in $assets) {
+              if ($a.name -eq 'firmwares.json') {
+                Invoke-RestMethod -Headers $h -Method Delete -Uri "https://api.github.com/repos/q112339/futurerestore/releases/assets/$($a.id)"
+                Write-Host "deleted obsolete asset $($a.name)"
+              }
+            }
+          } catch { Write-Host "asset cleanup skipped: $($_.Exception.Message)" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: futurerestore-Build321-FIXED
