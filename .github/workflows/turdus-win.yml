@@ -40,7 +40,6 @@ jobs:
                    mingw-w64-ucrt-x86_64-libimobiledevice \
                    mingw-w64-ucrt-x86_64-libusbmuxd \
                    mingw-w64-ucrt-x86_64-libimobiledevice-glue \
-                   mingw-w64-ucrt-x86_64-libtatsu \
                    mingw-w64-ucrt-x86_64-libzip \
                    mingw-w64-ucrt-x86_64-openssl \
                    mingw-w64-ucrt-x86_64-zlib \
@@ -91,10 +90,15 @@ jobs:
           set -euxo pipefail
           (git clone --depth 1 -b non-libgeneral https://github.com/turdus-m3rula/libfragmentzip.git lfz && cd lfz && patch -p1 < ../tw/patches/libfragmentzip-windows-pack.patch && mkdir -p m4 && touch AUTHORS ChangeLog NEWS README && (./autogen.sh || autoreconf -fi) && ./configure --prefix=/ucrt64 && sed -i 's/^Version:.*/Version: 80/' libfragmentzip.pc 2>/dev/null || sed -i 's/^Version:.*/Version: 80/' src/libfragmentzip.pc 2>/dev/null || true; make -j$(nproc) && make install) 2>&1 | tee /tmp/step2.log || { echo "::error title=libfragmentzip failed::$(tail -c 1500 /tmp/step2.log | tr '\n' ' ')"; exit 1; }
 
+      - name: Build libtatsu 1.2.0 (required by idevicerestore for TSS)
+        run: |
+          set -euxo pipefail
+          (curl -fsSL -o libtatsu.tar.bz2 https://github.com/libimobiledevice/libtatsu/releases/download/1.2.0/libtatsu-1.2.0.tar.bz2 && tar -xjf libtatsu.tar.bz2 && cd libtatsu-1.2.0 && ./configure --prefix=/ucrt64 && make -j$(nproc) && make install && cat /ucrt64/lib/pkgconfig/libtatsu-1.0.pc) 2>&1 | tee /tmp/step2b.log || { echo "::error title=libtatsu failed::$(tail -c 1500 /tmp/step2b.log | tr '\n' ' ')"; exit 1; }
+
       - name: Build idevicerestore fork (turdus_merula.exe)
         run: |
           set -euxo pipefail
-          (mkdir -p tw/idevicerestore/m4; cd tw/idevicerestore && for f in NEWS ChangeLog AUTHORS README; do [ -f $f ] || touch $f; done && echo "1.3r3" > .tarball-version && ./autogen.sh && export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH:-}" && ./configure --prefix=/ucrt64 --with-turdusmerula && make -j$(nproc) && ls -la src/turdus_merula.exe && ./src/turdus_merula.exe --version | head -5) 2>&1 | tee /tmp/step3.log || { echo "::error title=idevicerestore failed::$(tail -c 1800 /tmp/step3.log | tr '\n' ' ')"; exit 1; }
+          (mkdir -p tw/idevicerestore/m4; cd tw/idevicerestore && for f in NEWS ChangeLog AUTHORS README; do [ -f $f ] || touch $f; done && echo "1.3r3" > .tarball-version && sed -i 's/LIBIMOBILEDEVICE_VERSION=1.4.0/LIBIMOBILEDEVICE_VERSION=1.3.0/' configure.ac && sed -i 's/^bin_PROGRAMS = idevicerestore$/bin_PROGRAMS = turdus_merula/' src/Makefile.am && ./autogen.sh && export PKG_CONFIG_PATH="/ucrt64/lib/pkgconfig:/ucrt64/share/pkgconfig:${PKG_CONFIG_PATH:-}" && ./configure --prefix=/ucrt64 --with-turdusmerula && make -j$(nproc) && ls -la src/turdus_merula.exe && ./src/turdus_merula.exe --version | head -5) 2>&1 | tee /tmp/step3.log || { echo "::error title=idevicerestore failed::$(tail -c 1800 /tmp/step3.log | tr '\n' ' ')"; exit 1; }
 
       - name: Build usbmuxd_lite and tether helpers
         run: |
