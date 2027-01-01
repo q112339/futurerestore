@@ -105,7 +105,7 @@ jobs:
           set -euxo pipefail
           (cd tw/usbmuxd_lite && sed -i 's|/mingw64|/ucrt64|g' build.sh && bash build.sh && cd ../tools && export IRECV_PREFIX=/ucrt64/lib && bash build.sh && ls -la *.exe) 2>&1 | tee /tmp/step4.log || { echo "::error title=helpers failed::$(tail -c 1500 /tmp/step4.log | tr '\n' ' ')"; exit 1; }
 
-      - name: Build single-file C++ launcher and package
+      - name: Collect runtime tree
         run: |
           set -euxo pipefail
           (
@@ -129,16 +129,28 @@ jobs:
             if [ "$before" = "$after" ]; then break; fi
           done
           cp -f /ucrt64/bin/*.dll dist/turdus/ 2>/dev/null || true
-          "/c/Windows/System32/tar.exe" -a -cf payload.zip -C dist turdus
-          cp payload.zip .github/workflows/turdus_src/
+          ls dist/turdus | wc -l
+          ) 2>&1 | tee /tmp/step5.log || { echo "::error title=collect failed::$(tail -c 1800 /tmp/step5.log | tr '\n' ' ')"; exit 1; }
+
+      - name: Create embedded payload zip (Python zipfile)
+        shell: pwsh
+        run: |
+          python -c "import zipfile,os; z=zipfile.ZipFile('payload.zip','w',zipfile.ZIP_DEFLATED,compresslevel=6); [z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),'dist').replace(os.sep,'/')) for r,d,fs in os.walk('dist/turdus') for f in sorted(fs)]; z.close(); print('payload entries',len(zipfile.ZipFile('payload.zip').namelist()))"
+          Copy-Item payload.zip .github/workflows/turdus_src/payload.zip -Force
+
+      - name: Compile C++ single-file launcher
+        run: |
+          set -euxo pipefail
           (cd .github/workflows/turdus_src && windres turdus_launcher.rc -O coff -o launcher.res && g++ -O2 -municode -o turdus_merula.exe turdus_launcher.cpp launcher.res && cp turdus_merula.exe ../../../single_turdus_merula.exe)
           echo "=== launcher imports (must be system DLLs only) ==="
           objdump -p single_turdus_merula.exe | grep "DLL Name" || true
-          cp single_turdus_merula.exe dist_single/turdus_merula.exe
-          cp .github/workflows/turdus_src/使用说明.txt dist_single/使用说明.txt
-          (cd dist_single && "/c/Windows/System32/tar.exe" -a -cf ../turdus-win.zip turdus_merula.exe 使用说明.txt)
-          ls -la turdus-win.zip
-          ) 2>&1 | tee /tmp/step5.log || { echo "::error title=single-file packaging failed::$(tail -c 1800 /tmp/step5.log | tr '\n' ' ')"; exit 1; }
+          ls -la single_turdus_merula.exe
+
+      - name: Create final release zip (Python zipfile)
+        shell: pwsh
+        run: |
+          python -c "import zipfile; z=zipfile.ZipFile('turdus-win.zip','w',zipfile.ZIP_DEFLATED,compresslevel=6); z.write('single_turdus_merula.exe','turdus_merula.exe'); z.write('.github/workflows/turdus_src/使用说明.txt','使用说明.txt'); z.close(); print('release entries',zipfile.ZipFile('turdus-win.zip').namelist())"
+          Get-Item turdus-win.zip | Select-Object Name,Length
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
