@@ -240,7 +240,8 @@ jobs:
           # 1Conan/tsschecker upstream main.c calls undefined tss_set_print_tss_* setters;
           # the implementation uses global ints print_tss_request / print_tss_response instead.
           sed -i 's/tss_set_print_tss_request(1)/print_tss_request = 1/g; s/tss_set_print_tss_response(1)/print_tss_response = 1/g' tsschecker/main.c
-          sed -i '/#include "all.h"/a extern int print_tss_request;\nextern int print_tss_response;' tsschecker/main.c
+          sed -i '/#include "all.h"/a extern int print_tss_request;
+extern int print_tss_response;' tsschecker/main.c
           set -o pipefail
           (autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared && ./configure --prefix=/ucrt64 --enable-static --disable-shared && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install) 2>&1 | tee /tmp/tsschecker_build.log || {
             echo "::error title=tsschecker build failed::$(tail -n 40 /tmp/tsschecker_build.log | tr '\n' ' ' | cut -c1-3000)"
@@ -328,6 +329,16 @@ jobs:
           (grep -rl "arpa/inet.h" . --include="*.c" --include="*.cpp" --include="*.h" 2>/dev/null || true) | while read -r f; do
             [ -n "$f" ] && sed -i 's|#include <arpa/inet.h>|#include <winsock2.h>\n#include <ws2tcpip.h>|g' "$f" || true
           done
+          # Firmware key API: dead remote hosts -> this repo's keys branch (online),
+          # with jsDelivr CDN and the bundled local server as failover.
+          sed -i \
+            -e 's|https://api.m1sta.xyz/wikiproxy/|https://raw.githubusercontent.com/q112339/futurerestore/keys/firmware/|g' \
+            -e 's|https://firmware-keys.ipsw.me/firmware/|https://raw.githubusercontent.com/q112339/futurerestore/keys/firmware/|g' \
+            -e 's|https://firmware-keys.ipsw.me/device/|https://raw.githubusercontent.com/q112339/futurerestore/keys/device/|g' \
+            -e 's|"localhost:8888/firmware/"|"https://cdn.jsdelivr.net/gh/q112339/futurerestore@keys/firmware/"|g' \
+            -e 's|"localhost:8888/device/"|"https://raw.githubusercontent.com/q112339/futurerestore/keys/device/"|g' \
+            libipatcher/libipatcher.cpp
+          grep -n 'q112339/futurerestore/keys' libipatcher/libipatcher.cpp
           set -o pipefail
           (autoreconf -fi && ./autogen.sh --prefix=/ucrt64 --enable-static --disable-shared --without-iBoot64Patcher && make -j$(nproc) LDFLAGS="$LDFLAGS" && make install) 2>&1 | tee /tmp/libipatcher_build.log || {
             echo "::warning title=libipatcher optional build failed::$(tail -n 45 /tmp/libipatcher_build.log | tr '\n' ' ' | cut -c1-3000)"
@@ -346,8 +357,8 @@ jobs:
       - name: Patch futurerestore key API host
         run: |
           set -x
-          (grep -rl "api.m1sta.xyz" . 2>/dev/null || true) | while read -r f; do
-            [ -n "$f" ] && sed -i 's|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
+          (grep -rl "api.m1sta.xyz\|firmware-keys.ipsw.me" . 2>/dev/null || true) | while read -r f; do
+            [ -n "$f" ] && sed -i 's|https://api.m1sta.xyz/wikiproxy/|https://raw.githubusercontent.com/q112339/futurerestore/keys/firmware/|g; s|https://firmware-keys.ipsw.me/firmware/|https://raw.githubusercontent.com/q112339/futurerestore/keys/firmware/|g; s|https://firmware-keys.ipsw.me/device/|https://raw.githubusercontent.com/q112339/futurerestore/keys/device/|g; s|https://api.m1sta.xyz|http://127.0.0.1:8888|g; s|http://api.m1sta.xyz|http://127.0.0.1:8888|g' "$f" || true
           done
           # macOS/BSD strtoul_l + LC_GLOBAL_LOCALE are unavailable on UCRT64
           sed -i 's/strtoul_l(optarg, NULL, 16, LC_GLOBAL_LOCALE)/strtoul(optarg, NULL, 16)/g; s/strtoul_l(optarg, NULL, 10, LC_GLOBAL_LOCALE)/strtoul(optarg, NULL, 10)/g' futurerestore/main.cpp
