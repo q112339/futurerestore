@@ -105,16 +105,17 @@ jobs:
           set -euxo pipefail
           (cd tw/usbmuxd_lite && sed -i 's|/mingw64|/ucrt64|g' build.sh && bash build.sh && cd ../tools && export IRECV_PREFIX=/ucrt64/lib && bash build.sh && ls -la *.exe) 2>&1 | tee /tmp/step4.log || { echo "::error title=helpers failed::$(tail -c 1500 /tmp/step4.log | tr '\n' ' ')"; exit 1; }
 
-      - name: Collect binaries and runtime DLLs
+      - name: Build single-file C++ launcher and package
         run: |
           set -euxo pipefail
           (
-          rm -rf dist && mkdir -p dist/turdus
-          cp tw/idevicerestore/src/turdus_merula.exe dist/turdus/
+          rm -rf dist dist_single && mkdir -p dist/turdus dist_single
+          cp tw/idevicerestore/src/turdus_merula.exe dist/turdus/turdus_merula_core.exe
           cp tw/usbmuxd_lite/usbmuxd_lite.exe dist/turdus/
           cp tw/tools/*.exe dist/turdus/
           for cand in tw/libirecovery/tools/.libs/irecovery.exe tw/libirecovery/tools/irecovery.exe; do if [ -f "$cand" ]; then cp "$cand" dist/turdus/; break; fi; done
           cp tw/README.md dist/turdus/README.turduswin.md
+          cp .github/workflows/turdus_src/使用说明.txt dist/turdus/使用说明.txt
           collect() {
             for dll in $(ldd "$1" 2>/dev/null | awk '/=>/ {print $3}' | grep -E '^/(mingw64|ucrt64)' | sort -u); do
               base=$(basename "$dll")
@@ -128,18 +129,16 @@ jobs:
             if [ "$before" = "$after" ]; then break; fi
           done
           cp -f /ucrt64/bin/*.dll dist/turdus/ 2>/dev/null || true
-          cat > dist/turdus/BUILD-INFO.txt << 'EOF'
-          turdus merula Windows user-mode build (from Magpie0817/turduswin, commit daa308f9)
-          Built by GitHub Actions for q112339/futurerestore.
-          Binaries: turdus_merula.exe, turdusra1n.exe, usbmuxd_lite.exe, sendboot.exe, sendpongo.exe, tetherpongo.exe, reccmd.exe, envtool.exe, irecovery.exe
-          NOTE: libirecovery here talks to the imagxhci kernel driver (\\.\ImagXhci), not to Apple's USB driver.
-          Install the imagxhci driver first (see https://github.com/Magpie0817/imagxhci) with test signing enabled.
-          Embedded blobs (Pongo, sep_racer, kpf, overlay, union, cpf) were extracted from official turdus_merula v1.3r3.
-          EOF
-          ls -la dist/turdus | head -60
-          "/c/Windows/System32/tar.exe" -a -cf turdus-win.zip -C dist turdus
+          "/c/Windows/System32/tar.exe" -a -cf payload.zip -C dist turdus
+          cp payload.zip .github/workflows/turdus_src/
+          (cd .github/workflows/turdus_src && windres turdus_launcher.rc -O coff -o launcher.res && g++ -O2 -municode -o turdus_merula.exe turdus_launcher.cpp launcher.res && cp turdus_merula.exe ../../../single_turdus_merula.exe)
+          echo "=== launcher imports (must be system DLLs only) ==="
+          objdump -p single_turdus_merula.exe | grep "DLL Name" || true
+          cp single_turdus_merula.exe dist_single/turdus_merula.exe
+          cp .github/workflows/turdus_src/使用说明.txt dist_single/使用说明.txt
+          (cd dist_single && "/c/Windows/System32/tar.exe" -a -cf ../turdus-win.zip turdus_merula.exe 使用说明.txt)
           ls -la turdus-win.zip
-          ) 2>&1 | tee /tmp/step5.log || { echo "::error title=collect failed::$(tail -c 1800 /tmp/step5.log | tr '\n' ' ')"; exit 1; }
+          ) 2>&1 | tee /tmp/step5.log || { echo "::error title=single-file packaging failed::$(tail -c 1800 /tmp/step5.log | tr '\n' ' ')"; exit 1; }
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -156,12 +155,14 @@ jobs:
           tag_name: turdus-win
           allowUpdates: true
           overwriteFiles: true
-          name: turdus merula Windows port (A9-A10X SEP bypass tool)
+          name: turdus merula Windows 单文件版 (A10/A10X SEP bypass)
           body: |
-            Windows user-mode build of the turdus merula port (Magpie0817/turduswin @ daa308f9):
-            turdus_merula.exe, turdusra1n.exe, usbmuxd_lite.exe, sendboot/sendpongo/tetherpongo/reccmd/envtool.exe, irecovery.exe + runtime DLLs.
-            Embedded modules (Pongo, sep_racer, kpf, overlays, cpf) extracted from official turdus_merula v1.3r3.
-            Requires the imagxhci kernel driver (test signing) - see https://github.com/Magpie0817/imagxhci
+            SINGLE-FILE Windows build of turdus merula v1.3r3 (Magpie0817/turduswin @ daa308f9), packaged like futurerestore.exe:
+            turdus_merula.exe (C++ self-contained launcher with embedded core exe, 8 helper exes, 49 UCRT64 DLLs and embedded modules Pongo/sep_racer/kpf/overlays/cpf) + 使用说明.txt (Chinese plain text manual) inside the zip.
+            No external DLLs needed next to the exe. Requires imagxhci kernel driver (test signing): https://github.com/Magpie0817/imagxhci
+            A10/A10X only in this Windows port (A9/A9X requires macOS/Linux official build).
+            Untethered (perfect) downgrade: -w --load-shsh <ticket.shsh2> <IPSW>; Tethered (imperfect): -o <IPSW>.
+            Run `turdus_merula.exe readme` for the full Chinese manual, `turdus_merula.exe --help` for CLI options.
           prerelease: false
           draft: false
           files: |
