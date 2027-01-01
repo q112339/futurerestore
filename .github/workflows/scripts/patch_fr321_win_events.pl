@@ -1,4 +1,8 @@
-# Patch Build_321 futurerestore.cpp for unreliable libusb hotplug events on Windows.
+# Patch futurerestore v2.0.0 (Build_321) for Windows:
+# 1) auto-detect pwned DFU mode (kDFU via kloader+pwnediBSS OR checkm8 via ipwndfu)
+#    from the USB serial string, so no exploit-specific flag is required;
+# 2) Windows WinUSB/libusbK can drop libusb hotplug events -> actively probe the
+#    device mode before failing the iBSS boot handoff.
 # MSYS2 CLANG64 has perl (base-devel) but no python3, so use perl here.
 use strict;
 use warnings;
@@ -16,6 +20,35 @@ sub replace_once {
     substr($$sref, $i, length($old), $new);
 }
 
+# ---- 1. auto-detect kDFU / checkm8 from USB serial ----
+my $old0 = <<'OLD0';
+    getDeviceMode(false);
+    info("Found device in %s mode\n", _client->mode->string);
+OLD0
+chomp $old0;
+my $new0 = <<'NEW0';
+    getDeviceMode(false);
+    info("Found device in %s mode\n", _client->mode->string);
+
+#ifdef HAVE_LIBIPATCHER
+    // Auto-detect pwned DFU from the USB serial string: works for both
+    // kDFU (kloader + pwnediBSS) and checkm8 (ipwndfu), no manual mode flag.
+    if (_client->mode == MODE_DFU && _client->dfu && _client->dfu->client) {
+        const struct irecv_device_info *pwnInfo = irecv_get_device_info(_client->dfu->client);
+        const char *pwnSerial = (pwnInfo && pwnInfo->serial_string) ? pwnInfo->serial_string : NULL;
+        if (pwnSerial && strstr(pwnSerial, "PWND:")) {
+            _isPwnDfu = true;
+            _enterPwnRecoveryRequested = true;
+            info("[AUTO] pwned DFU detected (%s): %s\n",
+                 strstr(pwnSerial, "checkm8") ? "checkm8" : "kDFU/Odysseus", pwnSerial);
+        }
+    }
+#endif
+NEW0
+chomp $new0;
+replace_once(\$s, $old0, $new0, 'auto-detect pwned DFU');
+
+# ---- 2. iBSS disconnect: probe actual device mode on Windows event loss ----
 my $old = <<'OLD';
         cond_wait_timeout(&_client->device_event_cond, &_client->device_event_mutex, 10000);
 
@@ -34,11 +67,12 @@ my $new = <<'NEW';
             mutex_lock(&_client->device_event_mutex);
         }
         retassure(((_client->mode == MODE_UNKNOWN) || (mutex_unlock(&_client->device_event_mutex), 0)),
-                  "Device did not disconnect. Possibly invalid iBSS. Make sure the device is in pwnDFU (checkm8) with Zadig WinUSB/libusbK driver; reset and try again");
+                  "Device did not disconnect. Possibly invalid iBSS. Make sure the device is in pwned DFU (kDFU or checkm8); reset and try again");
 NEW
 chomp $new;
 replace_once(\$s, $old, $new, 'iBSS disconnect');
 
+# ---- 3. iBSS reconnect: same fallback ----
 my $old2 = <<'OLD2';
         cond_wait_timeout(&_client->device_event_cond, &_client->device_event_mutex, 10000);
         retassure(((_client->mode == MODE_DFU) || (mutex_unlock(&_client->device_event_mutex), 0)),
@@ -61,4 +95,4 @@ replace_once(\$s, $old2, $new2, 'iBSS reconnect');
 open my $out, '>:raw', $p or die "cannot write $p: $!";
 print $out $s;
 close $out;
-print "patched iBSS Windows event probing\n";
+print "patched v2.0.0 Windows auto-detect + event probing\n";
