@@ -5,7 +5,10 @@
 #    and retry dfu_client_new / recovery_client_new like ClassicRestore does;
 # 3) idevicerestore's recovery_enter_restore() waits 30s on the same hotplug event
 #    before 'bootx'; tolerate its timeout and let restore_device() reconnect via usbmuxd;
-# 4) the restore-mode wait (180s) uses the same hotplug event; probe and continue.
+# 4) the restore-mode wait (180s) uses the same hotplug event; probe and continue;
+# 5) restore_open_with_timeout() polls usbmuxd for the restored service (Windows
+#    reports the restore-mode PID as RECOVERY in libirecovery, and the service only
+#    appears a few seconds after bootx -> poll like the classic engine).
 use strict;
 use warnings;
 
@@ -207,19 +210,57 @@ chomp $old4;
 my $new4 = <<'NEW4';
     mutex_lock(&client->device_event_mutex);
     debug("Waiting for device to enter restore mode...\n");
-    cond_wait_timeout(&client->device_event_cond, &client->device_event_mutex, 180000);
+    cond_wait_timeout(&client->device_event_cond, &client->device_event_mutex, 2000);
     if (client->mode != MODE_RESTORE) {
-        // Windows libusb hotplug events may be lost; probe and continue, because
-        // restore_device() reconnects via usbmuxd anyway.
+        // Windows: libusb hotplug events are unreliable and libirecovery reports the
+        // restore-mode PID as RECOVERY, so don't block 180s here. restore_device()
+        // now polls usbmuxd for the restored service instead.
         mutex_unlock(&client->device_event_mutex);
         int probedMode = getDeviceMode(true);
-        info("Restore-mode event not delivered; active device probe result=%d (continuing to restore_device)\n", probedMode);
+        info("Restore-mode event not delivered; active device probe result=%d (continuing to restore_device, polling usbmuxd)\n", probedMode);
         mutex_lock(&client->device_event_mutex);
     }
     mutex_unlock(&client->device_event_mutex);
 NEW4
 chomp $new4;
 replace_once(\$s, $old4, $new4, 'restore-mode tolerant wait');
+
+# ---- 6. restore_open_with_timeout: poll usbmuxd for the restored service ----
+# After 'bootx' the device re-enumerates as the restore-mode PID (which
+# libirecovery reports as RECOVERY) and only shows up in usbmuxd a few seconds
+# later. The classic engine looped "Waiting for device..." on usbmuxd; newer
+# idevicerestore (which we build from the submodule) tries once and fails with
+# "Unable to connect to device in restore mode". Poll up to 180s instead.
+my $rp = 'fr321/external/idevicerestore/src/restore.c';
+open my $rin, '<:raw', $rp or die "cannot read $rp: $!";
+my $r = <$rin>;
+close $rin;
+
+my $rpat = qr/if \(!restore_is_current_device\(client, client->udid\)\) \{\s*error\("ERROR: Unable to connect to device in restore mode\\n"\);\s*return -1;\s*\}/;
+my $rcount = () = ($r =~ /$rpat/g);
+if ($rcount != 1) { die "patch failed: restore_open_with_timeout block (found $rcount)\n"; }
+my $rnew = "\tif (!restore_is_current_device(client, client->udid)) {\n"
+         . "\t\t// Windows: restore-mode hotplug events are unreliable; the restored\n"
+         . "\t\t// service appears in usbmuxd some seconds after 'bootx'. Poll like the\n"
+         . "\t\t// classic engine (\"Waiting for device...\") instead of failing once.\n"
+         . "\t\tint restore_wait = 0;\n"
+         . "\t\twhile (restore_wait < 180 && !restore_is_current_device(client, client->udid)) {\n"
+         . "\t\t\tif ((restore_wait % 5) == 0) {\n"
+         . "\t\t\t\tinfo(\"Waiting for device to enter restore mode...\\n\");\n"
+         . "\t\t\t}\n"
+         . "\t\t\tsleep(1);\n"
+         . "\t\t\trestore_wait++;\n"
+         . "\t\t}\n"
+         . "\t\tif (!restore_is_current_device(client, client->udid)) {\n"
+         . "\t\t\terror(\"ERROR: Unable to connect to device in restore mode\\n\");\n"
+         . "\t\t\treturn -1;\n"
+         . "\t\t}\n"
+         . "\t}";
+$r =~ s/$rpat/$rnew/;
+open my $rout, '>:raw', $rp or die "cannot write $rp: $!";
+print $rout $r;
+close $rout;
+print "patched idevicerestore restore_open_with_timeout (usbmuxd poll)\n";
 
 open my $out, '>:raw', $p or die "cannot write $p: $!";
 print $out $s;
