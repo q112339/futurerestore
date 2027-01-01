@@ -146,6 +146,7 @@ jobs:
           # Windows libusb hotplug events can be dropped with WinUSB/libusbK;
           # actively probe device mode before failing the iBSS boot handoff.
           perl .github/workflows/scripts/patch_fr321_win_events.pl
+          perl .github/workflows/scripts/patch_fr321_decrypt.pl
           # upstream CMakeLists 的 -arch ${ARCH} 仅适用于 macOS clang，Windows CLANG64 clang 不接受
           sed -i 's|-arch ${ARCH} ||g' fr321/CMakeLists.txt
           # 新版 CLANG64 clang 不再传递包含 free() 的头文件，补上 stdlib.h
@@ -284,6 +285,12 @@ jobs:
              现改为与 ClassicRestore 经典引擎一致：restore_open_with_timeout 轮询 usbmuxd 的
              restored 服务（每秒 1 次、最多 180 秒），期间打印
              Waiting for device to enter restore mode...，连上后继续恢复。
+          7. pwned 32-bit 恢复组件未解密（本次真机 3 分钟等待/白屏根因）：上游 futurerestore.cpp
+             仅在 iOS 10 时启用 get_custom_component（条件 == 与注释相反），iOS 8/9 走原始 IMG3
+             （带 KBAG 加密），bootx 无法启动恢复内核，设备停在 recovery（PID 1281），
+             所以永远等不到 restore 模式；现改为对非 iOS 10 的非 Image4 pwned 恢复一律
+             用 libipatcher::decryptFile3 + 固件 key 解密组件后发送（与旧版经典引擎
+             CUSTOM-SENDING 完全一致，日志 [pwndfu] sending decrypted IMG3 components）。
           EOF
           if [ -f "/c/Program Files/7-Zip/7z.exe" ]; then
             (cd dist && "/c/Program Files/7-Zip/7z.exe" a -tzip "../futurerestore-Build321-FIXED-by-斯蒂芬周.zip" futurerestore)
@@ -318,6 +325,10 @@ jobs:
             6. restore-mode 连接失败：bootx 后设备在 libirecovery 里仍显示 RECOVERY（新枚举 PID 属恢复区间），
                idevicerestore 首次 usbmuxd 连接失败即报 Unable to connect to device in restore mode；
                已改为轮询 usbmuxd restored 服务（每秒，最多 180 秒），与 ClassicRestore 经典引擎一致。
+            7. pwned 32-bit 恢复组件解密：上游仅在 iOS 10 时启用 get_custom_component（条件方向写反），
+               iOS 8/9 发送原始加密 IMG3 导致 bootx 失败、设备停在 recovery（PID 1281）、restore 模式永不出现；
+               现对非 iOS 10 的非 Image4 pwned 恢复用 libipatcher::decryptFile3 + 固件 key 解密组件后发送，
+               与经典引擎 CUSTOM-SENDING 一致。
             单文件 exe 直接联网（走 Gitee）取 key；离线时可用完整 zip 内 run_futurerestore.bat + keys_repo。
           prerelease: false
           draft: false
