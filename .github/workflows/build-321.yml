@@ -147,6 +147,7 @@ jobs:
           # actively probe device mode before failing the iBSS boot handoff.
           perl .github/workflows/scripts/patch_fr321_win_events.pl
           perl .github/workflows/scripts/patch_fr321_decrypt.pl
+          perl .github/workflows/scripts/patch_fr321_win64.pl
           # upstream CMakeLists 的 -arch ${ARCH} 仅适用于 macOS clang，Windows CLANG64 clang 不接受
           sed -i 's|-arch ${ARCH} ||g' fr321/CMakeLists.txt
           # 新版 CLANG64 clang 不再传递包含 free() 的头文件，补上 stdlib.h
@@ -291,6 +292,10 @@ jobs:
              所以永远等不到 restore 模式；现改为对非 iOS 10 的非 Image4 pwned 恢复一律
              用 libipatcher::decryptFile3 + 固件 key 解密组件后发送（与旧版经典引擎
              CUSTOM-SENDING 完全一致，日志 [pwndfu] sending decrypted IMG3 components）。
+          8. 64 位 pwnDFU Windows 容错（不影响 32 位逻辑）：仅改 image4supported（64 位）分支——
+             A10/A11 分支 iBSS 后等待改为 2 秒+主动探测；nonce-hax 路径 iBEC 断开/重连改为
+             2 秒+主动探测+继续；image4 分支内 dfu_client_new / recovery_client_new 单次连接
+             改为最多 10 次 × 1 秒重试。32 位（非 Image4）引导与组件解密逻辑零改动。
           EOF
           if [ -f "/c/Program Files/7-Zip/7z.exe" ]; then
             (cd dist && "/c/Program Files/7-Zip/7z.exe" a -tzip "../futurerestore-Build321-FIXED-by-斯蒂芬周.zip" futurerestore)
@@ -329,6 +334,9 @@ jobs:
                iOS 8/9 发送原始加密 IMG3 导致 bootx 失败、设备停在 recovery（PID 1281）、restore 模式永不出现；
                现对非 iOS 10 的非 Image4 pwned 恢复用 libipatcher::decryptFile3 + 固件 key 解密组件后发送，
                与经典引擎 CUSTOM-SENDING 一致。
+            8. 64 位 Windows 容错（不动 32 位逻辑）：image4supported 分支内 A10/A11 重连探测、
+               nonce-hax iBEC 2 秒等待+探测+继续、dfu/recovery client 10 次重试；
+               32 位引导/解密逻辑保持上一次真机验证通过的版本不变。
             单文件 exe 直接联网（走 Gitee）取 key；离线时可用完整 zip 内 run_futurerestore.bat + keys_repo。
           prerelease: false
           draft: false
