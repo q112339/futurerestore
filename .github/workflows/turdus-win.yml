@@ -85,7 +85,7 @@ jobs:
       - name: Build libirecovery (imagxhci backend)
         run: |
           set -euxo pipefail
-          ([ -e /mingw64 ] || ln -s /ucrt64 /mingw64; mkdir -p tw/libirecovery/m4; curl -fsSL -o tw/libirecovery/m4/as-compiler-flag.m4 https://raw.githubusercontent.com/turdus-m3rula/libirecovery/sephaxx/m4/as-compiler-flag.m4; cd tw/libirecovery && for f in NEWS ChangeLog AUTHORS README; do [ -f $f ] || touch $f; done && ./autogen.sh && ./configure --prefix=/mingw64 && make -j$(nproc) && make install && ls -la tools/ 2>&1 | tail -20) 2>&1 | tee /tmp/step1.log || { echo "::error title=libirecovery failed::$(tail -c 1500 /tmp/step1.log | tr '\n' ' ')"; exit 1; }
+          ([ -e /mingw64 ] || ln -s /ucrt64 /mingw64; mkdir -p tw/libirecovery/m4; for f in m4/as-compiler-flag.m4 src/libirecovery-1.0.pc.in udev/39-libirecovery.rules.in; do curl -fsSL -o "tw/libirecovery/$f" "https://raw.githubusercontent.com/turdus-m3rula/libirecovery/sephaxx/$f"; done; cd tw/libirecovery && for f in NEWS ChangeLog AUTHORS README; do [ -f $f ] || touch $f; done && ./autogen.sh && ./configure --prefix=/mingw64 && make -j$(nproc) && make install && ls -la tools/ 2>&1 | tail -20) 2>&1 | tee /tmp/step1.log || { echo "::error title=libirecovery failed::$(tail -c 1500 /tmp/step1.log | tr '\n' ' ')"; exit 1; }
 
       - name: Build libfragmentzip (turdus fork)
         run: |
@@ -95,7 +95,7 @@ jobs:
       - name: Build idevicerestore fork (turdus_merula.exe)
         run: |
           set -euxo pipefail
-          ([ -e /mingw64 ] || ln -s /ucrt64 /mingw64; cd tw/idevicerestore && for f in NEWS ChangeLog AUTHORS README; do [ -f $f ] || touch $f; done && echo "1.3r3" > .tarball-version && ./autogen.sh && export PKG_CONFIG_PATH="/mingw64/lib/pkgconfig:/mingw64/share/pkgconfig:${PKG_CONFIG_PATH:-}" && ./configure --prefix=/mingw64 --with-turdusmerula && make -j$(nproc) && ls -la src/turdus_merula.exe && ./src/turdus_merula.exe --version | head -5) 2>&1 | tee /tmp/step3.log || { echo "::error title=idevicerestore failed::$(tail -c 1800 /tmp/step3.log | tr '\n' ' ')"; exit 1; }
+          ([ -e /mingw64 ] || ln -s /ucrt64 /mingw64; mkdir -p tw/idevicerestore/m4; cd tw/idevicerestore && for f in NEWS ChangeLog AUTHORS README; do [ -f $f ] || touch $f; done && echo "1.3r3" > .tarball-version && ./autogen.sh && export PKG_CONFIG_PATH="/mingw64/lib/pkgconfig:/mingw64/share/pkgconfig:${PKG_CONFIG_PATH:-}" && ./configure --prefix=/mingw64 --with-turdusmerula && make -j$(nproc) && ls -la src/turdus_merula.exe && ./src/turdus_merula.exe --version | head -5) 2>&1 | tee /tmp/step3.log || { echo "::error title=idevicerestore failed::$(tail -c 1800 /tmp/step3.log | tr '\n' ' ')"; exit 1; }
 
       - name: Build usbmuxd_lite and tether helpers
         run: |
