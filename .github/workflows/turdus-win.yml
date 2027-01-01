@@ -127,6 +127,7 @@ jobs:
             after=$(ls dist/turdus/*.dll 2>/dev/null | wc -l)
             if [ "$before" = "$after" ]; then break; fi
           done
+          cp -f /ucrt64/bin/*.dll dist/turdus/ 2>/dev/null || true
           cat > dist/turdus/BUILD-INFO.txt << 'EOF'
           turdus merula Windows user-mode build (from Magpie0817/turduswin, commit daa308f9)
           Built by GitHub Actions for q112339/futurerestore.
@@ -136,7 +137,7 @@ jobs:
           Embedded blobs (Pongo, sep_racer, kpf, overlay, union, cpf) were extracted from official turdus_merula v1.3r3.
           EOF
           ls -la dist/turdus | head -60
-          python -c "import zipfile,os; z=zipfile.ZipFile('turdus-win.zip','w',zipfile.ZIP_DEFLATED); [z.write(os.path.join('dist','turdus',f),'turdus/'+f) for f in sorted(os.listdir('dist/turdus'))]; z.close()"
+          "/c/Windows/System32/tar.exe" -a -cf turdus-win.zip -C dist turdus
           ls -la turdus-win.zip
           ) 2>&1 | tee /tmp/step5.log || { echo "::error title=collect failed::$(tail -c 1800 /tmp/step5.log | tr '\n' ' ')"; exit 1; }
 
