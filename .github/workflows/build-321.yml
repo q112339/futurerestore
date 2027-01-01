@@ -72,7 +72,7 @@ jobs:
         run: |
           set -euxo pipefail
           export PKG_CONFIG_PATH="$PWD/dep_root/lib/pkgconfig:/clang64/lib/pkgconfig:/clang64/share/pkgconfig"
-          export CFLAGS="-I$PWD/dep_root/include -I/clang64/include -D_WIN32_WINNT=0x0601"
+          export CFLAGS="-I$PWD/dep_root/include -I/clang64/include -D_WIN32_WINNT=0x0601 -D_FILE_OFFSET_BITS=64 -D_LARGEFILE64_SOURCE=1 -D_LARGEFILE_SOURCE"
           export LDFLAGS="-L$PWD/dep_root/lib -L/clang64/lib -lws2_32 -lwsock32"
           export CC=/clang64/bin/clang.exe CXX=/clang64/bin/clang++.exe
           # 官方静态包 libgeneral 版本为 68，而 libfragmentzip master 要求 >= 80
@@ -100,8 +100,8 @@ jobs:
         run: |
           set -euxo pipefail
           export PKG_CONFIG_PATH="$PWD/dep_root/lib/pkgconfig:/clang64/lib/pkgconfig:/clang64/share/pkgconfig"
-          export CFLAGS="-I$PWD/dep_root/include -I/clang64/include -D_WIN32_WINNT=0x0601 -Wno-int-conversion -Wno-pointer-to-int-cast"
-          export CXXFLAGS="-Wno-int-conversion -Wno-deprecated-declarations -Wno-deprecated-register"
+          export CFLAGS="-I$PWD/dep_root/include -I/clang64/include -D_WIN32_WINNT=0x0601 -D_FILE_OFFSET_BITS=64 -D_LARGEFILE64_SOURCE=1 -D_LARGEFILE_SOURCE -Wno-int-conversion -Wno-pointer-to-int-cast"
+          export CXXFLAGS="-D_FILE_OFFSET_BITS=64 -D_LARGEFILE64_SOURCE=1 -D_LARGEFILE_SOURCE -Wno-int-conversion -Wno-deprecated-declarations -Wno-deprecated-register"
           export LDFLAGS="-L$PWD/dep_root/lib -L/clang64/lib -lws2_32 -lwsock32"
           export CC=/clang64/bin/clang.exe CXX=/clang64/bin/clang++.exe
           rm -rf libipatcher && git clone https://github.com/Cryptiiiic/libipatcher.git
@@ -170,8 +170,8 @@ jobs:
           (cmake -S fr321 -B build321 -G "Unix Makefiles" \
             -DCMAKE_BUILD_TYPE=MinSizeRel -DARCH=x86_64 -DNO_PKGCFG=ON \
             -DCMAKE_MAKE_PROGRAM=/usr/bin/make \
-            -DCMAKE_C_FLAGS="-I$PWD/dep_root/include -DLIBIMOBILEDEVICE_STATIC -DZIP_STATIC -DLOC_STATIC -DCURL_STATICLIB" \
-            -DCMAKE_CXX_FLAGS="-I$PWD/dep_root/include -DLIBIMOBILEDEVICE_STATIC -DZIP_STATIC -DLOC_STATIC -DCURL_STATICLIB" \
+            -DCMAKE_C_FLAGS="-I$PWD/dep_root/include -DLIBIMOBILEDEVICE_STATIC -DZIP_STATIC -DLOC_STATIC -DCURL_STATICLIB -D_FILE_OFFSET_BITS=64 -D_LARGEFILE64_SOURCE=1 -D_LARGEFILE_SOURCE" \
+            -DCMAKE_CXX_FLAGS="-I$PWD/dep_root/include -DLIBIMOBILEDEVICE_STATIC -DZIP_STATIC -DLOC_STATIC -DCURL_STATICLIB -D_FILE_OFFSET_BITS=64 -D_LARGEFILE64_SOURCE=1 -D_LARGEFILE_SOURCE" \
             -DCMAKE_EXE_LINKER_FLAGS="-static -lole32 -Wl,--allow-multiple-definition" \
             -DCMAKE_C_COMPILER=/clang64/bin/clang.exe \
             -DCMAKE_CXX_COMPILER=/clang64/bin/clang++.exe \
@@ -189,6 +189,26 @@ jobs:
             exit 1
           fi
           ./build321/src/futurerestore.exe --help | head -12
+
+      - name: Fix 9 verify large-file (>2GB) stat support
+        run: |
+          set -euxo pipefail
+          cat > /tmp/lfs_test.c << 'EOF'
+          #include <sys/stat.h>
+          #include <stdio.h>
+          #include <errno.h>
+          #include <string.h>
+          int main(int argc, char** argv) {
+            struct stat st;
+            if (stat(argv[1], &st) != 0) { printf("STAT_FAIL errno=%d %s\n", errno, strerror(errno)); return 1; }
+            printf("STAT_OK size=%lld\n", (long long)st.st_size);
+            return st.st_size > 3000000000LL ? 0 : 2;
+          }
+          EOF
+          /clang64/bin/clang.exe -D_FILE_OFFSET_BITS=64 -D_LARGEFILE64_SOURCE=1 -o /tmp/lfs_test.exe /tmp/lfs_test.c
+          "/c/Windows/System32/fsutil.exe" file createnew large_test.bin 3100000000
+          /tmp/lfs_test.exe large_test.bin
+          rm -f large_test.bin /tmp/lfs_test.exe /tmp/lfs_test.c
 
       # 打包：单文件静态 exe + 本地固件解密密钥库与一键启动脚本
       - name: Assemble package
@@ -296,6 +316,10 @@ jobs:
              A10/A11 分支 iBSS 后等待改为 2 秒+主动探测；nonce-hax 路径 iBEC 断开/重连改为
              2 秒+主动探测+继续；image4 分支内 dfu_client_new / recovery_client_new 单次连接
              改为最多 10 次 × 1 秒重试。32 位（非 Image4）引导与组件解密逻辑零改动。
+          9. 64 位大 IPSW 打开失败（ipsw_open: value too large / Invalid archive）：
+             Windows CLANG64 下 stat() 默认 32 位 off_t，超过 2GB 的 IPSW（如 iPhone 7 iOS 14.6
+             约 3.4GB）触发 EOVERFLOW；全工程统一加入 -D_FILE_OFFSET_BITS=64
+             -D_LARGEFILE64_SOURCE=1 -D_LARGEFILE_SOURCE，并在 CI 用 3.1GB 文件实测 stat 通过。
           EOF
           if [ -f "/c/Program Files/7-Zip/7z.exe" ]; then
             (cd dist && "/c/Program Files/7-Zip/7z.exe" a -tzip "../futurerestore-Build321-FIXED-by-斯蒂芬周.zip" futurerestore)
@@ -337,6 +361,9 @@ jobs:
             8. 64 位 Windows 容错（不动 32 位逻辑）：image4supported 分支内 A10/A11 重连探测、
                nonce-hax iBEC 2 秒等待+探测+继续、dfu/recovery client 10 次重试；
                32 位引导/解密逻辑保持上一次真机验证通过的版本不变。
+            9. 64 位大 IPSW 打不开（ipsw_open: value too large / Invalid archive）：Windows CLANG64
+               的 stat() 默认 32 位 off_t，>2GB 固件（如 iPhone 7 iOS 14.6 约 3.4GB）溢出；
+               全工程统一加 -D_FILE_OFFSET_BITS=64 -D_LARGEFILE64_SOURCE=1 并 CI 实测 3.1GB 文件通过。
             单文件 exe 直接联网（走 Gitee）取 key；离线时可用完整 zip 内 run_futurerestore.bat + keys_repo。
           prerelease: false
           draft: false
