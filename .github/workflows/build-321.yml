@@ -286,6 +286,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: v321-fixed
+          allowUpdates: true
+          overwriteFiles: true
           name: futurerestore Windows x86_64 v2.0.0 Build 321 FIXED (-22 + 固件解密key, by 斯蒂芬周)
           body: |
             基于 cryptiiiic Build_321（futurerestore/futurerestore @ 22a5d89b）仅修复两个 BUG，署名 by 斯蒂芬周：
